@@ -160,11 +160,11 @@ class ModelHandler:
             ])
         print(response)
         return self.clean_text(response)
-    def motivational_message(self):
+    def rocket_league_motivational_message(self):
         motivational_list = ["anything unrelated to gaming", "you want to make daddy proud", "puppies"]
         response = self._chat([
                 {"role": "system", "content": "You can only respond in 300 characters or less"},
-                {"role": "user", "content": "write a short message that motivates a team of players in an online video game ensure to mention "+ random.choice(motivational_list)}
+                {"role": "user", "content": "write a short message that motivates a team in rocket league ensure to mention "+ random.choice(motivational_list)}
             ])
         print(response)
         return self.clean_text(response)
@@ -176,11 +176,11 @@ class ModelHandler:
         else:
             return text
 
-    def demotivational_message(self):
+    def rocket_league_demotivational_message(self):
         demotivational_list = ["anything unrelated to gaming", "their ability to play the game", "skill issue"]
         response = self._chat([
             {"role": "system", "content": "You can only respond in 300 characters or less"},
-            {"role": "user", "content": "write a short message that demotivates a player in an online video game ensure to mention "+ random.choice(demotivational_list)}##,
+            {"role": "user", "content": "write a short message that demotivates a player in rocket league ensure to mention "+ random.choice(demotivational_list)}##,
             ##{"role": "user", "content": "make it even more obscure and harsh"}
         ])
         print(response)

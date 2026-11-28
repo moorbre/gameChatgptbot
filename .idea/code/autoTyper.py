@@ -37,8 +37,8 @@ GAME_PROFILES = (
         event_generators={
             "goal": "rocketleague_scored",
             "goal_against": "rocketleague_scored_against",
-            "motivational": "motivational_message",
-            "demotivational": "demotivational_message",
+            "motivational": "rocket_league_motivational_message",
+            "demotivational": "rocket_league_demotivational_message",
             "fake_quick_chat": "rocket_league_fake_quick_chat_message",
         },
     ),

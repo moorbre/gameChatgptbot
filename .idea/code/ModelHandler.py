@@ -61,31 +61,8 @@ class ModelHandler:
             ])
         print(response)
         return self.clean_text(response)
-    def cs2_sean_excuse2(self):
-        blame_targets = ["his teammates","his relationship status", "W.O.M.B.L.E", "womble", "his equipment", "the economy", "the enemy whilst complimenting them", "pay to win mechanics", "his upbringing", "the schools",
-                         "his incredible ability to fumble in any situation", "literally anything unrelated to the game", "He thought he was playing fall guys", "his low self esteem",
-                         "the fragility of human life", "his ego", "lack of moral support", "capitalism", "being busy eating a random messy snack", "barry buying a scout", "he's too busy setting up his soundboard",
-                         "what you see is what you get", "his obsession with butter chicken", "he forgot whether he is a shawn or a sean", "the IRA"]
-        response = self._chat([
-                {"role": "system", "content": "speak in uwu speak "}, # + "and answer in the persona of " + random.choice(self.persona_list)},
-                {"role": "user", "content": "create a phrase that is a reason why sean wasn't performing in counter strike."},
-                # {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and the reason sean couldn't perform was because of " + random.choice(blame_targets)}
-            ])
-        print(response)
-        return self.clean_text(response)
 
 
-    def cs2_sean_excuse(self):
-        blame_targets = ["amazing","awful","mediocre","average"]
-        response = self._chat([
-                #{"role": "system", "content": "speak in uwu speak "}, # + "and answer in the persona of " + random.choice(self.persona_list)},
-                {"role": "user", "content": "create an acronym with the letters S.E.A.N that is stands for " + random.choice(blame_targets) + " gaming skills, don't use the word nintendo, start the answer with Sean stands for :"},
-                # {"role": "user", "content": "make itudw even more obscure"},
-                #{"role": "user", "content": "make it even more obscure and the reason sean couldn't perform was because of " + random.choice(blame_targets)}
-            ])
-        print(response)
-        return self.clean_text(response)
     def dota2_died_excuse(self):
         blame_targets = ["my teammates","my marriage", "my son", "my equipment", "the economy", "the enemy whilst complimenting them", "myself from wasting time writing up excuses", "my upbringing", "the schools",
                          "my incredible ability to fumble in any situation", "literally anything unrelated to the game", "literally anything unrelated to the game", "literally anything unrelated to the game", "literally anything unrelated to the game", "literally anything unrelated to the game", "literally anything unrelated to the game", "literally anything unrelated to the game", "I thought I was playing fifa", "my low self esteem",
@@ -107,10 +84,9 @@ class ModelHandler:
 
         response = self._chat([
                 {"role": "system", "content": "You can only respond in 200 characters or less"},
-                #{"role": "user", "content": "create a phrase celebrating our goal in rocket league"},
-                {"role": "user", "content": "create a phrase explaining how we scored in rocket league"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(despite_targets) + ", do not mention anything to do with physics"}
+                {"role": "user", "content": "create a phrase explaining how we scored in rocket league"}#,
+               # {"role": "user", "content": "make it even more obscure"},
+                #{"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(despite_targets) + ", do not mention anything to do with physics"}
             ])
         print(response)
         return self.clean_text(response)
@@ -121,19 +97,9 @@ class ModelHandler:
                          "the fragility of human life", "lack of moral support", "capitalism", "being busy eating a random messy snack"]
         response = self._chat([
                 {"role": "system", "content": "You can only respond in 200 characters or less"},
-                {"role": "user", "content": "create a phrase making an excuse of why we got scored on in rocket league"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(blame_targets) + ", do not mention anything to do with physics"}
-            ])
-        print(response)
-        return self.clean_text(response)
-
-    def pickup_phrase(self):
-        response = self._chat([
-                #{"role": "system", "content": "You can only respond in 200 characters or less"},
-                {"role": "user", "content": "create a short pick up line themed around rocket league"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
+                {"role": "user", "content": "create a phrase making an excuse of why we got scored on in rocket league"}#,
+                #{"role": "user", "content": "make it even more obscure"},
+                #{"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(blame_targets) + ", do not mention anything to do with physics"}
             ])
         print(response)
         return self.clean_text(response)
@@ -169,15 +135,6 @@ class ModelHandler:
             ])
         print(response)
         return self.clean_text(response)
-    def wife_message(self):
-        response = self._chat([
-                {"role": "system", "content": "You can only respond in 500 characters or less"},
-                {"role": "user", "content": "write a message to my wife telling her how much I love her"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
-            ])
-        print(response)
-        return self.clean_text(response)
 
     def sponsorship_message(self):
         sponsor_list = ["BetterHelp", "Squarespace", "Audible", "NordVPN", "Skillshare", "ExpressVPN", "Manscaped", "Raycon", "HelloFresh", "Dollar Shave Club", "Surfshark", "Raid: Shadow Legends", "World of Tanks", ]
@@ -189,26 +146,8 @@ class ModelHandler:
             ])
         print(response)
         return self.clean_text(response)
-    def kachow_message(self):
-        #sponsor_list = ["BetterHelp", "Squarespace", "Audible", "NordVPN", "Skillshare", "ExpressVPN", "Manscaped", "Raycon", "HelloFresh", "Dollar Shave Club", "Surfshark", "Raid: Shadow Legends", "World of Tanks", ]
-        response = self._chat([
-                {"role": "system", "content": "You can only respond in 300 characters or less"},
-                {"role": "user", "content": "write a short goal celebration for rocket league but impersonating lighting mcqueen. Try to prefix words occasional with ka-"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
-            ])
-        print(response)
-        return self.clean_text(response)
 
-    def kasad_message(self):
-        #sponsor_list = ["BetterHelp", "Squarespace", "Audible", "NordVPN", "Skillshare", "ExpressVPN", "Manscaped", "Raycon", "HelloFresh", "Dollar Shave Club", "Surfshark", "Raid: Shadow Legends", "World of Tanks", ]
-        response = self._chat([
-                {"role": "system", "content": "You can only respond in 300 characters or less"},
-                {"role": "user", "content": "write a short message coming up with an excuse why we got scored on in rocket league but impersonating a very depressed lighting mcqueen. Try to prefix words occasional with ka-"},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
-            ])
-        print(response)
+
 
     def stt_message(self):
         stt_text = self.speech_to_text()
@@ -224,10 +163,8 @@ class ModelHandler:
     def motivational_message(self):
         motivational_list = ["anything unrelated to gaming", "you want to make daddy proud", "puppies"]
         response = self._chat([
-                {"role": "system", "content": "You can only respond in 400 characters or less"},
-                {"role": "user", "content": "write a short message that motivates a team of players in an online video game ensure to mention "+ random.choice(motivational_list)},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
+                {"role": "system", "content": "You can only respond in 300 characters or less"},
+                {"role": "user", "content": "write a short message that motivates a team of players in an online video game ensure to mention "+ random.choice(motivational_list)}
             ])
         print(response)
         return self.clean_text(response)
@@ -239,6 +176,91 @@ class ModelHandler:
         else:
             return text
 
+    def demotivational_message(self):
+        demotivational_list = ["anything unrelated to gaming", "their ability to play the game", "skill issue"]
+        response = self._chat([
+            {"role": "system", "content": "You can only respond in 300 characters or less"},
+            {"role": "user", "content": "write a short message that demotivates a player in an online video game ensure to mention "+ random.choice(demotivational_list)}##,
+            ##{"role": "user", "content": "make it even more obscure and harsh"}
+        ])
+        print(response)
+        return self.clean_text(response)
+
+
+
+    def rocket_league_fake_quick_chat_message(self):
+        rocket_league_quick_chats = [
+            # Information
+            "I got it!",
+            "Take the shot!",
+            "Defending...",
+            "Go for it!",
+            "Centering!",
+            "Need boost!",
+            "All yours.",
+            "Incoming!",
+
+            # Compliments
+            "Nice shot!",
+            "Great pass!",
+            "Thanks!",
+            "What a save!",
+            "Nice one!",
+            "What a play!",
+            "Great clear!",
+            "Nice block!",
+
+            # Reactions
+            "OMG!",
+            "Noooo!",
+            "Wow!",
+            "Close one!",
+            "Savage!",
+            "Okay.",
+            "Whew.",
+            "Toxicity detected.",
+
+            # Apologies
+            "Sorry!",
+            "My bad...",
+            "Oops!",
+            "Whoops...",
+
+            # Post-game
+            "Good game!",
+            "Well played.",
+            "That was fun!",
+            "Rematch!",
+
+            # Team Chat
+            "Faking.",
+            "Bumping!",
+            "On your left.",
+            "On your right.",
+            "Passing!",
+            "In position.",
+            "Incoming!",
+            "Need boost!",
+
+            # Tournament / Misc
+            "GLHF!",
+            "This is Rocket League!",
+            "One. More. Game.",
+        ]
+        response = self._chat([
+            #{"role": "system", "content": "You can only respond in 300 characters or less"},
+            {"role": "user", "content": "respond with this statement :  '"+ random.choice(rocket_league_quick_chats) + "' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}##,
+            ##{"role": "user", "content": "make it even more obscure and harsh"}
+        ])
+        print(response)
+        return self.clean_text(response)
+    def clean_text(self, text):
+        if text.startswith('"') and text.endswith('"'):
+            return text[1:-1]
+        elif text.startswith("'") and text.endswith("'"):
+            return text[1:-1]
+        else:
+            return text
 
 # Function to convert speech to text
     def speech_to_text(self):

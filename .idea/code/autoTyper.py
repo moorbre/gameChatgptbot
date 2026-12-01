@@ -1,3 +1,4 @@
+import argparse
 import csv
 import ctypes
 import io
@@ -28,6 +29,7 @@ HOTKEY_KEY_ALIASES = {
     "minus": {"-", "minus", "subtract"},
     "slash": {"/", "slash", "divide"},
     "period": {".", "period", "decimal"},
+    "period": {"*", "asterix", "star"},
 }
 
 
@@ -112,7 +114,12 @@ def get_running_process_names() -> set:
     }
 
 
-def detect_running_games() -> List[GameProfile]:
+def detect_running_games(
+    debug_profile: Optional[GameProfile] = None,
+) -> List[GameProfile]:
+    if debug_profile is not None:
+        return [debug_profile]
+
     running_processes = get_running_process_names()
     return [
         profile
@@ -157,6 +164,7 @@ def handle_manual_score_key(
     last_event_times: Dict[Tuple[str, str], float],
     typing_active: threading.Event,
     hotkeys: Dict[str, Dict[str, str]],
+    debug_profile: Optional[GameProfile] = None,
 ) -> None:
     if typing_active.is_set() or event.event_type != keyboard.KEY_DOWN:
         return
@@ -172,7 +180,7 @@ def handle_manual_score_key(
                 ),
                 None,
             )
-        if game_event is None or not is_game_focused(profile):
+        if game_event is None or not is_game_focused(profile, debug_profile):
             continue
 
         debounce_key = (profile.name, game_event)
@@ -212,7 +220,12 @@ def split_text(text: str, max_length: int = CHAT_INPUT_LIMIT) -> List[str]:
     return chunks
 
 
-def is_game_focused(profile: GameProfile) -> bool:
+def is_game_focused(
+    profile: GameProfile, debug_profile: Optional[GameProfile] = None
+) -> bool:
+    if debug_profile is not None:
+        return profile == debug_profile
+
     if os.name != "nt":
         return False
 
@@ -225,8 +238,15 @@ def is_game_focused(profile: GameProfile) -> bool:
 
 
 def type_game_chat(
-    profile: GameProfile, text: str, typing_active: threading.Event
+    profile: GameProfile,
+    text: str,
+    typing_active: threading.Event,
+    debug_profile: Optional[GameProfile] = None,
 ) -> None:
+    if debug_profile is not None:
+        print(f"[DEBUG] Would type in {profile.name}: {text}")
+        return
+
     if not is_game_focused(profile):
         print(f"Skipping chat: {profile.name} is not the foreground window.")
         return
@@ -247,6 +267,7 @@ def handle_game_event(
     event: str,
     model_handler: ModelHandler,
     typing_active: threading.Event,
+    debug_profile: Optional[GameProfile] = None,
 ) -> None:
     generator_name = profile.event_generators.get(event)
     if generator_name is None:
@@ -254,10 +275,12 @@ def handle_game_event(
 
     message = getattr(model_handler, generator_name)()
     if message:
-        type_game_chat(profile, message, typing_active)
+        type_game_chat(profile, message, typing_active, debug_profile)
 
 
-def _run_monitoring_session() -> bool:
+def _run_monitoring_session(
+    debug_profile: Optional[GameProfile] = None,
+) -> bool:
     model_handler = ModelHandler()
     event_queues = {profile.name: queue.Queue() for profile in GAME_PROFILES}
     typing_active = threading.Event()
@@ -271,6 +294,7 @@ def _run_monitoring_session() -> bool:
             last_event_times,
             typing_active,
             hotkeys,
+            debug_profile,
         )
     )
     prompt_editor_process = open_prompt_editor()
@@ -282,6 +306,11 @@ def _run_monitoring_session() -> bool:
         "Press Ctrl+C to stop."
     )
     print("Opened the chat prompt editor.")
+    if debug_profile is not None:
+        print(
+            f"[DEBUG] Simulating {debug_profile.name}; use its configured hotkeys. "
+            "Generated messages will be printed, not typed."
+        )
 
     restart_requested = False
     try:
@@ -293,7 +322,7 @@ def _run_monitoring_session() -> bool:
             if editor_exit_code == EDITOR_CLOSED_EXIT_CODE:
                 break
 
-            running_games = detect_running_games()
+            running_games = detect_running_games(debug_profile)
             current_names = {profile.name for profile in running_games}
 
             for name in current_names - detected_names:
@@ -304,7 +333,13 @@ def _run_monitoring_session() -> bool:
             for profile in running_games:
                 events = read_game_events(profile, event_queues)
                 for event in events:
-                    handle_game_event(profile, event, model_handler, typing_active)
+                    handle_game_event(
+                        profile,
+                        event,
+                        model_handler,
+                        typing_active,
+                        debug_profile,
+                    )
 
             detected_names = current_names
             time.sleep(POLL_INTERVAL_SECONDS)
@@ -315,9 +350,27 @@ def _run_monitoring_session() -> bool:
     return restart_requested
 
 
-def main() -> None:
+def main(argv=None) -> None:
     global ModelHandler
-    while _run_monitoring_session():
+    parser = argparse.ArgumentParser(description="Run the game chat bot.")
+    parser.add_argument(
+        "--debug",
+        nargs="?",
+        const=GAME_PROFILES[0].name,
+        choices=[profile.name for profile in GAME_PROFILES],
+        metavar="GAME",
+        help=(
+            "simulate a running game without opening it; optionally choose "
+            "Rocket League, Counter-Strike 2, or Dota 2"
+        ),
+    )
+    args = parser.parse_args(argv)
+    debug_profile = next(
+        (profile for profile in GAME_PROFILES if profile.name == args.debug),
+        None,
+    )
+
+    while _run_monitoring_session(debug_profile):
         ModelHandler = reload_model_handler()
 
 

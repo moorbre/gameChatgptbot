@@ -1,5 +1,6 @@
 import ast
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from Hotkeys import (
 
 
 MODEL_HANDLER_PATH = Path(__file__).with_name("ModelHandler.py")
+EDITOR_SETTINGS_PATH = Path.home() / ".gamechatbot_prompt_editor.json"
 RESTART_REQUEST_EXIT_CODE = 75
 EDITOR_CLOSED_EXIT_CODE = 76
 
@@ -223,6 +225,11 @@ class PromptEditor(tk.Tk):
         self.geometry("1000x700")
         self.minsize(720, 480)
         self.protocol("WM_DELETE_WINDOW", self._close_editor)
+        self.style = ttk.Style(self)
+        if "clam" in self.style.theme_names():
+            self.style.theme_use("clam")
+        self.dark_theme = tk.BooleanVar(value=self._load_dark_theme())
+        self.saved_dark_theme = self.dark_theme.get()
 
         self.source = read_source(self.path)
         self.calls = find_prompt_calls(self.source)
@@ -233,6 +240,7 @@ class PromptEditor(tk.Tk):
         self.selected_event = None
 
         self._build_ui()
+        self._apply_theme()
         self._populate_calls()
 
     def _build_ui(self):
@@ -339,6 +347,141 @@ class PromptEditor(tk.Tk):
         )
         self.status = tk.StringVar(value=f"Editing {self.path}")
         ttk.Label(buttons, textvariable=self.status).pack(side="right")
+        ttk.Checkbutton(
+            buttons,
+            text="Dark theme",
+            variable=self.dark_theme,
+            command=self._on_theme_toggle,
+        ).pack(side="left", padx=(12, 0))
+
+    def _load_dark_theme(self):
+        try:
+            settings = json.loads(EDITOR_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if not isinstance(settings, dict) or not isinstance(
+                settings.get("dark_theme"), bool
+            ):
+                raise ValueError("The saved dark theme setting must be a boolean.")
+            return settings["dark_theme"]
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
+            messagebox.showerror(
+                "Could not load editor settings",
+                f"Using the light theme. {error}",
+                parent=self,
+            )
+            return False
+
+    def _on_theme_toggle(self):
+        selected_theme = self.dark_theme.get()
+        try:
+            EDITOR_SETTINGS_PATH.write_text(
+                json.dumps({"dark_theme": selected_theme}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except OSError as error:
+            messagebox.showerror(
+                "Could not save editor settings",
+                str(error),
+                parent=self,
+            )
+            self.dark_theme.set(self.saved_dark_theme)
+            return
+
+        self.saved_dark_theme = selected_theme
+        self._apply_theme()
+
+    def _apply_theme(self):
+        if self.dark_theme.get():
+            colors = {
+                "background": "#202124",
+                "surface": "#292a2d",
+                "field": "#17181a",
+                "foreground": "#e8eaed",
+                "muted": "#bdc1c6",
+                "border": "#5f6368",
+                "selection": "#3c5a78",
+                "active": "#3c4043",
+            }
+        else:
+            colors = {
+                "background": "#f0f0f0",
+                "surface": "#f0f0f0",
+                "field": "#ffffff",
+                "foreground": "#202124",
+                "muted": "#5f6368",
+                "border": "#bdbdbd",
+                "selection": "#cce8ff",
+                "active": "#e5e5e5",
+            }
+
+        self.configure(background=colors["background"])
+        self.style.configure(
+            ".",
+            background=colors["background"],
+            foreground=colors["foreground"],
+            fieldbackground=colors["field"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+            troughcolor=colors["surface"],
+        )
+        self.style.configure(
+            "TLabel",
+            background=colors["background"],
+            foreground=colors["foreground"],
+        )
+        self.style.configure(
+            "TFrame",
+            background=colors["background"],
+        )
+        self.style.configure(
+            "TPanedwindow",
+            background=colors["background"],
+        )
+        self.style.configure(
+            "TButton",
+            background=colors["surface"],
+            foreground=colors["foreground"],
+        )
+        self.style.map(
+            "TButton",
+            background=[("active", colors["active"])],
+            foreground=[("disabled", colors["muted"])],
+        )
+        self.style.configure(
+            "TCheckbutton",
+            background=colors["background"],
+            foreground=colors["foreground"],
+        )
+        self.style.map(
+            "TCheckbutton",
+            background=[("active", colors["active"])],
+            foreground=[("disabled", colors["muted"])],
+        )
+        self.style.configure(
+            "TEntry",
+            fieldbackground=colors["field"],
+            foreground=colors["foreground"],
+        )
+        self.call_list.configure(
+            background=colors["field"],
+            foreground=colors["foreground"],
+            selectbackground=colors["selection"],
+            selectforeground=colors["foreground"],
+            highlightbackground=colors["border"],
+            highlightcolor=colors["selection"],
+        )
+        for widget in (self.system_editor, self.user_editor, self.choices_editor):
+            widget.configure(
+                background=colors["field"],
+                foreground=colors["foreground"],
+                insertbackground=colors["foreground"],
+                selectbackground=colors["selection"],
+                selectforeground=colors["foreground"],
+                highlightbackground=colors["border"],
+                highlightcolor=colors["selection"],
+            )
 
     def _populate_calls(self, selected_index=0):
         self.call_list.delete(0, tk.END)

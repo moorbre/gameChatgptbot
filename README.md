@@ -1,5 +1,22 @@
 # Game Chatbot
 
+## Install Python dependencies
+
+The project uses `keyboard`, `pyautogui`, `SpeechRecognition`, and `PyAudio`.
+`PyAudio` is needed for microphone input used by speech-to-text. From the
+repository root, create and activate a virtual environment, then install them:
+
+```powershell
+cd .idea\code
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install keyboard pyautogui SpeechRecognition PyAudio
+```
+
+`tkinter` is used by the prompt editor and is included with standard Windows
+Python installations. Ollama is installed separately, as described below.
+
 ## Set up the local Llama 3.2 model
 
 This project uses Ollama to run Llama 3.2 locally. `ModelHandler` sends chat requests to Ollama at `http://localhost:11434` by default.
@@ -63,6 +80,13 @@ python autoTyper.py
 ```
 
 It detects Rocket League, Counter-Strike 2, and Dota 2 by their Windows process names. While Rocket League is the foreground window, press `+` when your team scores, `-` when the other team scores, `*` for a motivational message, `/` for a demotivational message, or `.` for a fake quick-chat message. On a US keyboard, `+` is `Shift` + `=` and `*` is `Shift` + `8`. The corresponding chat message is generated and typed. Score input is manual for now; automatic game-state reading for other event types is not implemented yet. Press `Ctrl+C` to stop it.
+
+To test without opening a game, run `python autoTyper.py --debug` to simulate
+Rocket League, or choose another profile with
+`python autoTyper.py --debug "Counter-Strike 2"` or
+`python autoTyper.py --debug "Dota 2"`. Press that game's configured hotkeys to
+generate prompts; debug mode prints the messages instead of typing into the
+active window.
 
 If Ollama is listening on a different address, set `OLLAMA_HOST` to that base URL before starting the project:
 

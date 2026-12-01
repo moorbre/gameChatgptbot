@@ -184,9 +184,9 @@ class ModelHandler:
     def rocket_league_motivational_message(self):
         motivational_list = ["anything unrelated to gaming", "you want to make daddy proud", "puppies"]
         response = self._chat([
-                {"role": "system", "content": "You can only respond in 100 characters or less"},
-                {"role": "user", "content": "write a short message that motivates a team in rocket league ensure to mention {choice}"}
-            ], choices=motivational_list)
+    {"role": 'system', "content": 'You can only respond in 50 characters or less'},
+    {"role": 'user', "content": 'write a short message that motivates a team in rocket league ensure to mention {choice}'}
+], choices=motivational_list)
         print(response)
         return self.clean_text(response)
     def clean_text(self, text):

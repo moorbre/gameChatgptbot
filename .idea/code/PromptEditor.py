@@ -132,6 +132,86 @@ def find_prompt_calls(source):
     return sorted(visitor.calls, key=lambda call: call.start)
 
 
+def messages_to_text(expression):
+    message_list = ast.parse(expression, mode="eval").body
+    if not isinstance(message_list, (ast.List, ast.Tuple)):
+        raise ValueError("Prompt messages must be a list or tuple.")
+    messages = {"system": [], "user": []}
+    for message in message_list.elts:
+        if not isinstance(message, ast.Dict):
+            raise ValueError("Each prompt message must be a dictionary.")
+        values = {
+            key.value: value
+            for key, value in zip(message.keys, message.values)
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)
+        }
+        role_node = values.get("role")
+        content_node = values.get("content")
+        if (
+            not isinstance(role_node, ast.Constant)
+            or role_node.value not in messages
+            or content_node is None
+        ):
+            raise ValueError("Prompt messages must have a system or user role.")
+        if isinstance(content_node, ast.Constant) and isinstance(
+            content_node.value, str
+        ):
+            content = content_node.value
+        elif (
+            isinstance(content_node, ast.Name)
+            and content_node.id == "stt_text"
+        ):
+            content = "{stt_text}"
+        elif (
+            isinstance(content_node, ast.BinOp)
+            and isinstance(content_node.op, ast.Add)
+        ):
+            content = expression_to_content(content_node)
+        else:
+            raise ValueError("This prompt has an unsupported dynamic message value.")
+        messages[role_node.value].append(content)
+    return (
+        "\n\n".join(messages["system"]),
+        "\n\n".join(messages["user"]),
+    )
+
+
+def expression_to_content(expression):
+    if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+        return expression.value
+    if isinstance(expression, ast.Name) and expression.id == "stt_text":
+        return "{stt_text}"
+    if isinstance(expression, ast.BinOp) and isinstance(expression.op, ast.Add):
+        return expression_to_content(expression.left) + expression_to_content(
+            expression.right
+        )
+    raise ValueError("This prompt has an unsupported dynamic message value.")
+
+
+def content_to_expression(content):
+    parts = content.split("{stt_text}")
+    expressions = []
+    for index, part in enumerate(parts):
+        if part:
+            expressions.append(repr(part))
+        if index < len(parts) - 1:
+            expressions.append("stt_text")
+    return " + ".join(expressions) if expressions else "''"
+
+
+def messages_from_text(system_text, user_text):
+    messages = []
+    for role, text in (("system", system_text), ("user", user_text)):
+        if not text.strip():
+            continue
+        for content in text.split("\n\n"):
+            content_expression = content_to_expression(content)
+            messages.append(
+                f'{{"role": {role!r}, "content": {content_expression}}}'
+            )
+    return "[\n" + ",\n".join(f"    {message}" for message in messages) + "\n]"
+
+
 class PromptEditor(tk.Tk):
     def __init__(self, path=MODEL_HANDLER_PATH, managed_by_autotyper=False):
         super().__init__()
@@ -177,9 +257,6 @@ class PromptEditor(tk.Tk):
         self.call_list.pack(fill="both", expand=True)
         self.call_list.bind("<<ListboxSelect>>", self._on_select)
 
-        ttk.Label(editor_frame, text="Messages (Python expression)").pack(
-            anchor="w", pady=(0, 6)
-        )
         hotkey_frame = ttk.Frame(editor_frame)
         hotkey_frame.pack(fill="x", pady=(0, 8))
         self.hotkey_label = tk.StringVar(value="Hotkey")
@@ -190,19 +267,42 @@ class PromptEditor(tk.Tk):
             hotkey_frame,
             text="Examples: shift+equal, minus, ctrl+f1",
         ).pack(side="left", padx=(8, 0))
-        messages_frame = ttk.Frame(editor_frame)
-        messages_frame.pack(fill="both", expand=True)
-        self.editor = tk.Text(
-            messages_frame, wrap="none", undo=True, font=("Consolas", 10), height=14
+
+        ttk.Label(
+            editor_frame,
+            text="System messages (separate multiple messages with a blank line)",
+        ).pack(anchor="w", pady=(0, 4))
+        system_frame = ttk.Frame(editor_frame)
+        system_frame.pack(fill="both", expand=True)
+        self.system_editor = tk.Text(
+            system_frame, wrap="word", undo=True, font=("Consolas", 10), height=7
         )
-        messages_scroll = ttk.Scrollbar(
-            messages_frame, orient="vertical", command=self.editor.yview
+        system_scroll = ttk.Scrollbar(
+            system_frame, orient="vertical", command=self.system_editor.yview
         )
-        self.editor.configure(yscrollcommand=messages_scroll.set)
-        self.editor.grid(row=0, column=0, sticky="nsew")
-        messages_scroll.grid(row=0, column=1, sticky="ns")
-        messages_frame.rowconfigure(0, weight=1)
-        messages_frame.columnconfigure(0, weight=1)
+        self.system_editor.configure(yscrollcommand=system_scroll.set)
+        self.system_editor.grid(row=0, column=0, sticky="nsew")
+        system_scroll.grid(row=0, column=1, sticky="ns")
+        system_frame.rowconfigure(0, weight=1)
+        system_frame.columnconfigure(0, weight=1)
+
+        ttk.Label(
+            editor_frame,
+            text="User messages (use {stt_text} to insert recognized speech)",
+        ).pack(anchor="w", pady=(8, 4))
+        user_frame = ttk.Frame(editor_frame)
+        user_frame.pack(fill="both", expand=True)
+        self.user_editor = tk.Text(
+            user_frame, wrap="word", undo=True, font=("Consolas", 10), height=11
+        )
+        user_scroll = ttk.Scrollbar(
+            user_frame, orient="vertical", command=self.user_editor.yview
+        )
+        self.user_editor.configure(yscrollcommand=user_scroll.set)
+        self.user_editor.grid(row=0, column=0, sticky="nsew")
+        user_scroll.grid(row=0, column=1, sticky="ns")
+        user_frame.rowconfigure(0, weight=1)
+        user_frame.columnconfigure(0, weight=1)
 
         ttk.Label(
             editor_frame,
@@ -214,7 +314,7 @@ class PromptEditor(tk.Tk):
         choices_frame = ttk.Frame(editor_frame)
         choices_frame.pack(fill="both", expand=True)
         self.choices_editor = tk.Text(
-            choices_frame, wrap="none", undo=True, font=("Consolas", 10), height=8
+            choices_frame, wrap="word", undo=True, font=("Consolas", 10), height=7
         )
         choices_scroll = ttk.Scrollbar(
             choices_frame, orient="vertical", command=self.choices_editor.yview
@@ -250,8 +350,11 @@ class PromptEditor(tk.Tk):
             self.call_list.activate(selected_index)
             self._show_call(selected_index)
 
-    def _editor_text(self):
-        return self.editor.get("1.0", "end-1c")
+    def _system_text(self):
+        return self.system_editor.get("1.0", "end-1c")
+
+    def _user_text(self):
+        return self.user_editor.get("1.0", "end-1c")
 
     def _choices_text(self):
         return self.choices_editor.get("1.0", "end-1c")
@@ -264,14 +367,21 @@ class PromptEditor(tk.Tk):
         if self.selected_call is None:
             return
         key = (self.selected_call.method, self.selected_call.index)
-        prompt = self._editor_text()
+        system_text = self._system_text()
+        user_text = self._user_text()
         choices = self._choices_text()
-        original_prompt = self.selected_call.expression.replace("\r\n", "\n")
+        original_system, original_user = messages_to_text(
+            self.selected_call.expression
+        )
         original_choices = self.selected_call.choices_expression.replace(
             "\r\n", "\n"
         )
-        if prompt != original_prompt or choices != original_choices:
-            self.prompt_drafts[key] = (prompt, choices)
+        if (
+            system_text != original_system
+            or user_text != original_user
+            or choices != original_choices
+        ):
+            self.prompt_drafts[key] = (system_text, user_text, choices)
         else:
             self.prompt_drafts.pop(key, None)
 
@@ -298,15 +408,19 @@ class PromptEditor(tk.Tk):
     def _show_call(self, index):
         self.selected_call = self.calls[index]
         call_key = (self.selected_call.method, self.selected_call.index)
-        prompt, choices = self.prompt_drafts.get(
+        system_text, user_text = messages_to_text(self.selected_call.expression)
+        system_text, user_text, choices = self.prompt_drafts.get(
             call_key,
             (
-                self.selected_call.expression.replace("\r\n", "\n"),
+                system_text,
+                user_text,
                 self.selected_call.choices_expression.replace("\r\n", "\n"),
             ),
         )
-        self.editor.delete("1.0", tk.END)
-        self.editor.insert("1.0", prompt)
+        self.system_editor.delete("1.0", tk.END)
+        self.system_editor.insert("1.0", system_text)
+        self.user_editor.delete("1.0", tk.END)
+        self.user_editor.insert("1.0", user_text)
         self.choices_editor.delete("1.0", tk.END)
         self.choices_editor.insert("1.0", choices)
         self.selected_event = HOTKEY_EVENTS_BY_METHOD.get(self.selected_call.method)
@@ -348,16 +462,18 @@ class PromptEditor(tk.Tk):
                     "before saving to avoid overwriting those changes."
                 )
             replacements = {}
-            for call_key, (expression, choices_expression) in self.prompt_drafts.items():
+            for call_key, (
+                system_text,
+                user_text,
+                choices_expression,
+            ) in self.prompt_drafts.items():
                 call = next(
                     call
                     for call in self.calls
                     if (call.method, call.index) == call_key
                 )
-                expression = expression.strip()
+                expression = messages_from_text(system_text, user_text)
                 choices_expression = choices_expression.strip()
-                if not expression:
-                    raise ValueError(f"{call.method}: the message expression is empty.")
                 if not choices_expression:
                     raise ValueError(
                         f"{call.method}: enter a choices list/tuple or None."
@@ -365,9 +481,12 @@ class PromptEditor(tk.Tk):
 
                 parsed_expression = ast.parse(expression, mode="eval").body
                 parsed_choices = ast.parse(choices_expression, mode="eval").body
-                if not isinstance(parsed_expression, (ast.List, ast.Tuple)):
+                if (
+                    not isinstance(parsed_expression, (ast.List, ast.Tuple))
+                    or not parsed_expression.elts
+                ):
                     raise ValueError(
-                        f"{call.method}: messages must be a Python list or tuple."
+                        f"{call.method}: enter at least one system or user message."
                     )
                 choices_are_none = (
                     isinstance(parsed_choices, ast.Constant)

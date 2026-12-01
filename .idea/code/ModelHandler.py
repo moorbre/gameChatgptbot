@@ -248,9 +248,8 @@ class ModelHandler:
             "One. More. Game.",
         ]
         response = self._chat([
-            #{"role": "system", "content": "You can only respond in 300 characters or less"},
-            {"role": "user", "content": "respond with this statement :  '"+ random.choice(rocket_league_quick_chats) + "' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}##,
-            ##{"role": "user", "content": "make it even more obscure and harsh"}
+            
+            {"role": "user", "content": "respond with this statement :  '"+ random.choice(rocket_league_quick_chats) + "' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}
         ])
         print(response)
         return self.clean_text(response)

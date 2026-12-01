@@ -4,19 +4,47 @@ import io
 import os
 import queue
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import keyboard
 import pyautogui
 
+from Hotkeys import load_hotkeys, parse_hotkey
+import ModelHandler as model_handler_module
 from ModelHandler import ModelHandler
 
 
 POLL_INTERVAL_SECONDS = 2
 CHAT_INPUT_LIMIT = 120
+RESTART_REQUEST_EXIT_CODE = 75
+EDITOR_CLOSED_EXIT_CODE = 76
+HOTKEY_KEY_ALIASES = {
+    "equal": {"=", "equal", "plus", "add"},
+    "minus": {"-", "minus", "subtract"},
+    "slash": {"/", "slash", "divide"},
+    "period": {".", "period", "decimal"},
+}
+
+
+def open_prompt_editor() -> subprocess.Popen:
+    editor_path = Path(__file__).with_name("PromptEditor.py")
+    return subprocess.Popen(
+        [sys.executable, str(editor_path), "--managed-by-autotyper"],
+        cwd=editor_path.parent,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def reload_model_handler():
+    source_path = Path(model_handler_module.__file__)
+    module_code = compile(source_path.read_bytes(), str(source_path), "exec")
+    exec(module_code, model_handler_module.__dict__)
+    return model_handler_module.ModelHandler
 
 
 @dataclass(frozen=True)
@@ -89,11 +117,9 @@ def detect_running_games() -> List[GameProfile]:
 
 
 def read_game_events(
-    profile: GameProfile, event_queue: queue.Queue
-) -> Optional[List[str]]:
-    if profile.name != "Rocket League":
-        return None
-
+    profile: GameProfile, event_queues: Dict[str, queue.Queue]
+) -> List[str]:
+    event_queue = event_queues[profile.name]
     events = []
     while True:
         try:
@@ -102,44 +128,44 @@ def read_game_events(
             return events
 
 
+def match_hotkey_event(
+    event, profile: GameProfile, hotkeys: Dict[str, Dict[str, str]]
+) -> Optional[str]:
+    key_name = event.name.casefold()
+    for game_event, hotkey in hotkeys[profile.name].items():
+        modifiers, key = parse_hotkey(hotkey)
+        accepted_names = HOTKEY_KEY_ALIASES.get(key, {key})
+        if key_name in accepted_names and all(
+            keyboard.is_pressed(modifier) for modifier in modifiers
+        ):
+            return game_event
+    return None
+
+
 def handle_manual_score_key(
     event,
-    profile: GameProfile,
-    event_queue: queue.Queue,
-    last_event_times: Dict[str, float],
+    event_queues: Dict[str, queue.Queue],
+    last_event_times: Dict[Tuple[str, str], float],
     typing_active: threading.Event,
+    hotkeys: Dict[str, Dict[str, str]],
 ) -> None:
     if typing_active.is_set() or event.event_type != keyboard.KEY_DOWN:
         return
 
-    key_name = event.name.casefold()
-    if key_name in {"+", "add", "plus"} or (
-        key_name in {"=", "equal"} and keyboard.is_pressed("shift")
-    ):
-        game_event = "goal"
-    elif key_name in {"-", "subtract"}:
-        game_event = "goal_against"
-    elif key_name in {"*", "multiply", "asterisk"} or (
-        key_name == "8" and keyboard.is_pressed("shift")
-    ):
-        game_event = "motivational"
-    elif key_name in {"/", "divide", "slash"}:
-        game_event = "demotivational"
-    elif key_name in {".", "decimal"}:
-        game_event = "fake_quick_chat"
-    else:
-        return
+    for profile in GAME_PROFILES:
+        game_event = match_hotkey_event(event, profile, hotkeys)
+        if game_event is None or not is_game_focused(profile):
+            continue
 
-    if not is_game_focused(profile):
-        return
+        debounce_key = (profile.name, game_event)
+        now = time.monotonic()
+        if now - last_event_times.get(debounce_key, 0) < 0.5:
+            return
 
-    now = time.monotonic()
-    if now - last_event_times.get(game_event, 0) < 0.5:
+        last_event_times[debounce_key] = now
+        event_queues[profile.name].put(game_event)
+        print(f"Queued {profile.name} {game_event} event.")
         return
-
-    last_event_times[game_event] = now
-    event_queue.put(game_event)
-    print(f"Queued Rocket League {game_event} event.")
 
 
 def split_text(text: str, max_length: int = CHAT_INPUT_LIMIT) -> List[str]:
@@ -213,21 +239,23 @@ def handle_game_event(
         type_game_chat(profile, message, typing_active)
 
 
-def main() -> None:
+def _run_monitoring_session() -> bool:
     model_handler = ModelHandler()
-    event_queue = queue.Queue()
+    event_queues = {profile.name: queue.Queue() for profile in GAME_PROFILES}
     typing_active = threading.Event()
     last_event_times = {}
     detected_names = set()
-    state_reader_notice_shown = set()
-    rocket_league = next(
-        profile for profile in GAME_PROFILES if profile.name == "Rocket League"
-    )
+    hotkeys = load_hotkeys()
     key_hook = keyboard.hook(
         lambda event: handle_manual_score_key(
-            event, rocket_league, event_queue, last_event_times, typing_active
+            event,
+            event_queues,
+            last_event_times,
+            typing_active,
+            hotkeys,
         )
     )
+    prompt_editor_process = open_prompt_editor()
 
     print(
         "Monitoring supported game processes. In Rocket League, press + for a goal, "
@@ -235,9 +263,18 @@ def main() -> None:
         "quick-chat message. "
         "Press Ctrl+C to stop."
     )
+    print("Opened the chat prompt editor.")
 
+    restart_requested = False
     try:
         while True:
+            editor_exit_code = prompt_editor_process.poll()
+            if editor_exit_code == RESTART_REQUEST_EXIT_CODE:
+                restart_requested = True
+                break
+            if editor_exit_code == EDITOR_CLOSED_EXIT_CODE:
+                break
+
             running_games = detect_running_games()
             current_names = {profile.name for profile in running_games}
 
@@ -247,16 +284,7 @@ def main() -> None:
                 print(f"{name} is no longer running.")
 
             for profile in running_games:
-                events = read_game_events(profile, event_queue)
-                if events is None:
-                    if profile.name not in state_reader_notice_shown:
-                        print(
-                            f"Automatic event detection for {profile.name} is not "
-                            "configured yet."
-                        )
-                        state_reader_notice_shown.add(profile.name)
-                    continue
-
+                events = read_game_events(profile, event_queues)
                 for event in events:
                     handle_game_event(profile, event, model_handler, typing_active)
 
@@ -264,6 +292,15 @@ def main() -> None:
             time.sleep(POLL_INTERVAL_SECONDS)
     finally:
         keyboard.unhook(key_hook)
+        if prompt_editor_process.poll() is None:
+            prompt_editor_process.terminate()
+    return restart_requested
+
+
+def main() -> None:
+    global ModelHandler
+    while _run_monitoring_session():
+        ModelHandler = reload_model_handler()
 
 
 if __name__ == "__main__":

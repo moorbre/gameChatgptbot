@@ -1,0 +1,16 @@
+{
+  "Rocket League": {
+    "goal": "shift+equal",
+    "goal_against": "minus",
+    "motivational": "shift+8",
+    "demotivational": "slash",
+    "fake_quick_chat": "period"
+  },
+  "Counter-Strike 2": {
+    "death": "ctrl+f8",
+    "round_survived": "ctrl+f7"
+  },
+  "Dota 2": {
+    "death": "ctrl+f6"
+  }
+}

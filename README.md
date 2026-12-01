@@ -29,6 +29,25 @@ This project uses Ollama to run Llama 3.2 locally. `ModelHandler` sends chat req
 
    Press `Ctrl+F1` through `Ctrl+F12` to trigger the configured chat messages; press `End` to exit.
 
+## Edit chat prompts
+
+`autoTyper.py` opens the prompt editor automatically on startup. To run the editor
+on its own, start it from the code directory:
+
+```powershell
+cd .idea\code
+python PromptEditor.py
+```
+
+Select a prompt or random-choice list, edit its Python expression, and click
+**Save & Restart Bot**. The editor validates the updated Python before saving,
+then restarts the bot and reloads the updated prompts.
+For prompts invoked by `autoTyper.py`, edit the game-scoped **Hotkey** field as
+well (for example, `shift+equal` or `ctrl+f1`); changes are saved in
+`hotkeys.json`. The same key may be assigned to prompts in different games.
+Prompts without an `autoTyper.py` trigger are marked as unbound. Closing the
+prompt editor also stops `autoTyper.py`.
+
 ## Automatic game detection
 
 Run the detection scaffold from the same directory:

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
+from typing import Optional, Tuple
 
 from Hotkeys import (
     HOTKEY_EVENTS_BY_METHOD,
@@ -31,6 +32,9 @@ class ChatCall:
     choices_start: int
     choices_end: int
     choices_expression: str
+    temperature_range: Optional[Tuple[int, int]]
+    temperature_expression: Optional[str]
+    temperature_insert: int
 
     @property
     def label(self):
@@ -93,6 +97,31 @@ class ChatCallVisitor(ast.NodeVisitor):
             choices_end = self._offset(
                 choices_expression.end_lineno, choices_expression.end_col_offset
             )
+            temperature_keyword = next(
+                (keyword for keyword in node.keywords if keyword.arg == "temperature"),
+                None,
+            )
+            if temperature_keyword is None:
+                temperature_range = None
+                temperature_expression = None
+            else:
+                temperature_node = temperature_keyword.value
+                temperature_range = (
+                    self._offset(
+                        temperature_node.lineno, temperature_node.col_offset
+                    ),
+                    self._offset(
+                        temperature_node.end_lineno,
+                        temperature_node.end_col_offset,
+                    ),
+                )
+                temperature_expression = self.source[
+                    temperature_range[0] : temperature_range[1]
+                ]
+            choices_argument = choices_keyword.value
+            temperature_insert = self._offset(
+                choices_argument.end_lineno, choices_argument.end_col_offset
+            )
             self.calls.append(
                 ChatCall(
                     method=self.method_name,
@@ -103,6 +132,9 @@ class ChatCallVisitor(ast.NodeVisitor):
                     choices_start=choices_start,
                     choices_end=choices_end,
                     choices_expression=self.source[choices_start:choices_end],
+                    temperature_range=temperature_range,
+                    temperature_expression=temperature_expression,
+                    temperature_insert=temperature_insert,
                 )
             )
         self.generic_visit(node)
@@ -274,6 +306,16 @@ class PromptEditor(tk.Tk):
         ttk.Label(
             hotkey_frame,
             text="Examples: shift+equal, minus, ctrl+f1",
+        ).pack(side="left", padx=(8, 0))
+
+        temperature_frame = ttk.Frame(editor_frame)
+        temperature_frame.pack(fill="x", pady=(0, 8))
+        ttk.Label(temperature_frame, text="Temperature (0-2)").pack(side="left")
+        self.temperature_entry = ttk.Entry(temperature_frame, width=8)
+        self.temperature_entry.pack(side="left", padx=(8, 0))
+        ttk.Label(
+            temperature_frame,
+            text="Blank uses the model default (1.2).",
         ).pack(side="left", padx=(8, 0))
 
         ttk.Label(
@@ -513,18 +555,28 @@ class PromptEditor(tk.Tk):
         system_text = self._system_text()
         user_text = self._user_text()
         choices = self._choices_text()
+        temperature = self.temperature_entry.get().strip()
         original_system, original_user = messages_to_text(
             self.selected_call.expression
         )
         original_choices = self.selected_call.choices_expression.replace(
             "\r\n", "\n"
         )
+        original_temperature = self.selected_call.temperature_expression
+        if original_temperature in (None, "None"):
+            original_temperature = ""
         if (
             system_text != original_system
             or user_text != original_user
             or choices != original_choices
+            or temperature != original_temperature
         ):
-            self.prompt_drafts[key] = (system_text, user_text, choices)
+            self.prompt_drafts[key] = (
+                system_text,
+                user_text,
+                choices,
+                temperature,
+            )
         else:
             self.prompt_drafts.pop(key, None)
 
@@ -552,12 +604,17 @@ class PromptEditor(tk.Tk):
         self.selected_call = self.calls[index]
         call_key = (self.selected_call.method, self.selected_call.index)
         system_text, user_text = messages_to_text(self.selected_call.expression)
-        system_text, user_text, choices = self.prompt_drafts.get(
+        system_text, user_text, choices, temperature = self.prompt_drafts.get(
             call_key,
             (
                 system_text,
                 user_text,
                 self.selected_call.choices_expression.replace("\r\n", "\n"),
+                (
+                    ""
+                    if self.selected_call.temperature_expression in (None, "None")
+                    else self.selected_call.temperature_expression
+                ),
             ),
         )
         self.system_editor.delete("1.0", tk.END)
@@ -566,6 +623,8 @@ class PromptEditor(tk.Tk):
         self.user_editor.insert("1.0", user_text)
         self.choices_editor.delete("1.0", tk.END)
         self.choices_editor.insert("1.0", choices)
+        self.temperature_entry.delete(0, tk.END)
+        self.temperature_entry.insert(0, temperature)
         self.selected_event = HOTKEY_EVENTS_BY_METHOD.get(self.selected_call.method)
         self.hotkey_entry.configure(state="normal")
         self.hotkey_entry.delete(0, tk.END)
@@ -609,6 +668,7 @@ class PromptEditor(tk.Tk):
                 system_text,
                 user_text,
                 choices_expression,
+                temperature_text,
             ) in self.prompt_drafts.items():
                 call = next(
                     call
@@ -655,6 +715,26 @@ class PromptEditor(tk.Tk):
                         "one choice value."
                     )
 
+                temperature_text = temperature_text.strip()
+                if temperature_text:
+                    try:
+                        temperature = ast.literal_eval(temperature_text)
+                    except (SyntaxError, ValueError) as error:
+                        raise ValueError(
+                            f"{call.method}: temperature must be a number from 0 to 2."
+                        ) from error
+                    if (
+                        isinstance(temperature, bool)
+                        or not isinstance(temperature, (int, float))
+                        or not 0 <= temperature <= 2
+                    ):
+                        raise ValueError(
+                            f"{call.method}: temperature must be a number from 0 to 2."
+                        )
+                    temperature_expression = repr(temperature)
+                else:
+                    temperature_expression = "None"
+
                 replacements[(call.start, call.end)] = self._source_line_endings(
                     expression
                 )
@@ -667,6 +747,12 @@ class PromptEditor(tk.Tk):
                         "same list before saving."
                     )
                 replacements[choices_range] = replacement
+                if call.temperature_range is None:
+                    replacements[
+                        (call.temperature_insert, call.temperature_insert)
+                    ] = f", temperature={temperature_expression}"
+                else:
+                    replacements[call.temperature_range] = temperature_expression
 
             ranges = sorted(replacements)
             for previous, current in zip(ranges, ranges[1:]):

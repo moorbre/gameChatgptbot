@@ -22,7 +22,16 @@ class ModelHandler:
         self.ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
         print("Ollama endpoint refreshed")
 
-    def _chat(self, messages, choices=None):
+    def _chat(self, messages, choices=None, temperature=None):
+        if temperature is None:
+            temperature = self.default_temperature
+        elif (
+            isinstance(temperature, bool)
+            or not isinstance(temperature, (int, float))
+            or not 0 <= temperature <= 2
+        ):
+            raise ValueError("Temperature must be a number from 0 to 2.")
+
         selected_choice = random.choice(choices) if choices else None
         formatted_messages = []
         choice_used = False
@@ -49,7 +58,7 @@ class ModelHandler:
             "model": self.default_model,
             "messages": formatted_messages,
             "stream": False,
-            "options": {"temperature": self.default_temperature},
+            "options": {"temperature": temperature},
         }).encode("utf-8")
         request = Request(
             f"{self.ollama_url}/api/chat",
@@ -200,10 +209,10 @@ class ModelHandler:
     def rocket_league_demotivational_message(self):
         demotivational_list = ["anything unrelated to gaming"]
         response = self._chat([
-            {"role": "system", "content": "You can only respond in 10-150 characters"},
-            {"role": "user", "content": "write a short message that demotivates a player in video game ensure to mention {choice}"},
-            {"role": "user", "content": "make it even more obscure and harsh"}
-        ], choices=demotivational_list)
+    {"role": 'system', "content": 'You can only respond in 10-150 characters'},
+    {"role": 'user', "content": 'write a short message that demotivates a player in video game ensure to mention {choice}'},
+    {"role": 'user', "content": 'make it even more obscure and harsh'}
+], choices=demotivational_list, temperature=2)
         print(response)
         return self.clean_text(response)
 

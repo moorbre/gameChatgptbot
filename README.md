@@ -29,6 +29,17 @@ This project uses Ollama to run Llama 3.2 locally. `ModelHandler` sends chat req
 
    Press `Ctrl+F1` through `Ctrl+F12` to trigger the configured chat messages; press `End` to exit.
 
+## Automatic game detection
+
+Run the detection scaffold from the same directory:
+
+```powershell
+cd .idea\code
+python autoTyper.py
+```
+
+It detects Rocket League, Counter-Strike 2, and Dota 2 by their Windows process names. While Rocket League is the foreground window, press `+` when your team scores, `-` when the other team scores, `*` for a motivational message, `/` for a demotivational message, or `.` for a fake quick-chat message. On a US keyboard, `+` is `Shift` + `=` and `*` is `Shift` + `8`. The corresponding chat message is generated and typed. Score input is manual for now; automatic game-state reading for other event types is not implemented yet. Press `Ctrl+C` to stop it.
+
 If Ollama is listening on a different address, set `OLLAMA_HOST` to that base URL before starting the project:
 
 ```powershell

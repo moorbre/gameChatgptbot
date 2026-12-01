@@ -83,10 +83,10 @@ class ModelHandler:
                            "the fragility of human life", "lack of moral support", "capitalism", "being busy eating a random messy snack"]
 
         response = self._chat([
-                {"role": "system", "content": "You can only respond in 200 characters or less"},
-                {"role": "user", "content": "create a phrase explaining how we scored in rocket league"}#,
+                {"role": "system", "content": "You can only respond in 100 characters or less"},
+                {"role": "user", "content": "create a phrase explaining how we scored in rocket league in spite of something, do not comment on the score"},
                # {"role": "user", "content": "make it even more obscure"},
-                #{"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(despite_targets) + ", do not mention anything to do with physics"}
+                {"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(despite_targets) + ", do not mention anything to do with physics"}
             ])
         print(response)
         return self.clean_text(response)
@@ -163,7 +163,7 @@ class ModelHandler:
     def rocket_league_motivational_message(self):
         motivational_list = ["anything unrelated to gaming", "you want to make daddy proud", "puppies"]
         response = self._chat([
-                {"role": "system", "content": "You can only respond in 300 characters or less"},
+                {"role": "system", "content": "You can only respond in 100 characters or less"},
                 {"role": "user", "content": "write a short message that motivates a team in rocket league ensure to mention "+ random.choice(motivational_list)}
             ])
         print(response)
@@ -177,11 +177,11 @@ class ModelHandler:
             return text
 
     def rocket_league_demotivational_message(self):
-        demotivational_list = ["anything unrelated to gaming", "their ability to play the game", "skill issue"]
+        demotivational_list = ["anything unrelated to gaming"]
         response = self._chat([
-            {"role": "system", "content": "You can only respond in 300 characters or less"},
-            {"role": "user", "content": "write a short message that demotivates a player in rocket league ensure to mention "+ random.choice(demotivational_list)}##,
-            ##{"role": "user", "content": "make it even more obscure and harsh"}
+            {"role": "system", "content": "You can only respond in 10-150 characters"},
+            {"role": "user", "content": "write a short message that demotivates a player in video game ensure to mention "+ random.choice(demotivational_list)},
+            {"role": "user", "content": "make it even more obscure and harsh"}
         ])
         print(response)
         return self.clean_text(response)

@@ -49,8 +49,9 @@ saving, then restarts the bot and reloads the updated prompts.
 For prompts invoked by `autoTyper.py`, edit the game-scoped **Hotkey** field as
 well (for example, `shift+equal` or `ctrl+f1`); changes are saved in
 `hotkeys.json`. The same key may be assigned to prompts in different games.
-Prompts without an `autoTyper.py` trigger are marked as unbound. Closing the
-prompt editor also stops `autoTyper.py`.
+`stt_message` has a Global hotkey (`ctrl+f10` by default) and sends to whichever
+supported game is focused. Prompts without an `autoTyper.py` trigger are marked
+as unbound. Closing the prompt editor also stops `autoTyper.py`.
 
 ## Automatic game detection
 

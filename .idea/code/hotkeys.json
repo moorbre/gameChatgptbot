@@ -2,7 +2,7 @@
   "Rocket League": {
     "goal": "shift+equal",
     "goal_against": "minus",
-    "motivational": "shift+8",
+    "motivational": "9",
     "demotivational": "slash",
     "fake_quick_chat": "period"
   },
@@ -12,5 +12,8 @@
   },
   "Dota 2": {
     "death": "ctrl+f6"
+  },
+  "Global": {
+    "stt_message": "ctrl+f10"
   }
 }

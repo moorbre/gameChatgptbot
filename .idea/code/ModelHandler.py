@@ -173,13 +173,12 @@ class ModelHandler:
 
     def stt_message(self):
         stt_text = self.speech_to_text()
+        if not stt_text:
+            return None
+
         response = self._chat([
-                {"role": "system", "content": "You can only respond in 200 characters or less"},
-                #{"role": "user", "content": "write a short message that explains why we lost a round in counter strike, blaming " + stt_text},
-                {"role": "user", "content": stt_text},
-                {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure"}
-            ], choices=["test", "2", "3"])
+    {"role": 'user', "content": 'rephrase this in a weird and obscure way but keep the message length roughly the same : ' + stt_text}
+], choices=["test", "2", "3"])
         print(response)
         return self.clean_text(response)
     def rocket_league_motivational_message(self):
@@ -270,8 +269,8 @@ class ModelHandler:
             "One. More. Game.",
         ]
         response = self._chat([
-            {"role": "user", "content": "respond with this statement :  '{choice}' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}
-        ], choices=rocket_league_quick_chats)
+    {"role": 'user', "content": "respond with this statement :  '{choice}' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}
+], choices=rocket_league_quick_chats)
         print(response)
         return self.clean_text(response)
     def clean_text(self, text):
@@ -284,17 +283,22 @@ class ModelHandler:
 
 # Function to convert speech to text
     def speech_to_text(self):
-        with sr.Microphone(device_index=3) as source:
+        with sr.Microphone(device_index=None) as source:
             print("Listening...")
-            self.recognizer.adjust_for_ambient_noise(source)
+            #self.recognizer.adjust_for_ambient_noise(source, duration=0.2)
             audio = self.recognizer.listen(source)
 
             try:
                 print("Recognizing...")
                 text = self.recognizer.recognize_google(audio)
-                print("You said:", text)
+                print(
+                    f"Recognized speech from the default microphone: {text!r}",
+                    flush=True,
+                )
                 return text
             except sr.UnknownValueError:
                 print("Could not understand audio")
+                return None
             except sr.RequestError as e:
                 print("Error fetching results; {0}".format(e))
+                return None

@@ -20,6 +20,9 @@ DEFAULT_HOTKEYS = {
     "Dota 2": {
         "death": "ctrl+f6",
     },
+    "Global": {
+        "stt_message": "ctrl+f10",
+    },
 }
 HOTKEY_EVENTS_BY_METHOD = {
     "rocketleague_scored": ("Rocket League", "goal"),
@@ -30,6 +33,7 @@ HOTKEY_EVENTS_BY_METHOD = {
     "cs2_died_excuse": ("Counter-Strike 2", "death"),
     "cs2_survived_excuse": ("Counter-Strike 2", "round_survived"),
     "dota2_died_excuse": ("Dota 2", "death"),
+    "stt_message": ("Global", "stt_message"),
 }
 HOTKEY_MODIFIERS = {"ctrl", "shift", "alt"}
 HOTKEY_SPECIAL_KEYS = {

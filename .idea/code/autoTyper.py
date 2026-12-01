@@ -68,6 +68,7 @@ GAME_PROFILES = (
             "motivational": "rocket_league_motivational_message",
             "demotivational": "rocket_league_demotivational_message",
             "fake_quick_chat": "rocket_league_fake_quick_chat_message",
+            "stt_message": "stt_message",
         },
     ),
     GameProfile(
@@ -78,6 +79,7 @@ GAME_PROFILES = (
         event_generators={
             "death": "cs2_died_excuse",
             "round_survived": "cs2_survived_excuse",
+            "stt_message": "stt_message",
         },
     ),
     GameProfile(
@@ -85,7 +87,10 @@ GAME_PROFILES = (
         process_names=("dota2.exe",),
         window_title="dota 2",
         chat_open_key="y",
-        event_generators={"death": "dota2_died_excuse"},
+        event_generators={
+            "death": "dota2_died_excuse",
+            "stt_message": "stt_message",
+        },
     ),
 )
 
@@ -131,15 +136,19 @@ def read_game_events(
 def match_hotkey_event(
     event, profile: GameProfile, hotkeys: Dict[str, Dict[str, str]]
 ) -> Optional[str]:
-    key_name = event.name.casefold()
     for game_event, hotkey in hotkeys[profile.name].items():
-        modifiers, key = parse_hotkey(hotkey)
-        accepted_names = HOTKEY_KEY_ALIASES.get(key, {key})
-        if key_name in accepted_names and all(
-            keyboard.is_pressed(modifier) for modifier in modifiers
-        ):
+        if hotkey_matches(event, hotkey):
             return game_event
     return None
+
+
+def hotkey_matches(event, hotkey: str) -> bool:
+    key_name = event.name.casefold()
+    modifiers, key = parse_hotkey(hotkey)
+    accepted_names = HOTKEY_KEY_ALIASES.get(key, {key})
+    return key_name in accepted_names and all(
+        keyboard.is_pressed(modifier) for modifier in modifiers
+    )
 
 
 def handle_manual_score_key(
@@ -154,6 +163,15 @@ def handle_manual_score_key(
 
     for profile in GAME_PROFILES:
         game_event = match_hotkey_event(event, profile, hotkeys)
+        if game_event is None:
+            game_event = next(
+                (
+                    global_event
+                    for global_event, hotkey in hotkeys["Global"].items()
+                    if hotkey_matches(event, hotkey)
+                ),
+                None,
+            )
         if game_event is None or not is_game_focused(profile):
             continue
 

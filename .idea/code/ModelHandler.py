@@ -22,10 +22,32 @@ class ModelHandler:
         self.ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
         print("Ollama endpoint refreshed")
 
-    def _chat(self, messages):
+    def _chat(self, messages, choices=None):
+        selected_choice = random.choice(choices) if choices else None
+        formatted_messages = []
+        choice_used = False
+        for message in messages:
+            content = message["content"]
+            if selected_choice is not None and "{choice}" in content:
+                content = content.replace("{choice}", str(selected_choice))
+                choice_used = True
+            formatted_messages.append({**message, "content": content})
+
+        if selected_choice is not None and not choice_used:
+            formatted_messages.append(
+                {
+                    "role": "user",
+                    "content": f"Include one of these options: {selected_choice}",
+                }
+            )
+        elif selected_choice is None and any(
+            "{choice}" in message["content"] for message in messages
+        ):
+            raise ValueError("A prompt using {choice} must provide a choices list.")
+
         request_body = json.dumps({
             "model": self.default_model,
-            "messages": messages,
+            "messages": formatted_messages,
             "stream": False,
             "options": {"temperature": self.default_temperature},
         }).encode("utf-8")
@@ -46,8 +68,8 @@ class ModelHandler:
                 {"role": "system", "content": "limit your answers to a couple of sentences "}, # + "and answer in the persona of " + random.choice(self.persona_list)},
                 {"role": "user", "content": "create a phrase that is an excuse on why you failed to win a 1v1 in counter strike, make it very obscure. Start the phrase with I only died because."},
                 #{"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and blame " + random.choice(blame_targets)}
-            ])
+                {"role": "user", "content": "make it even more obscure and blame {choice}"}
+            ], choices=blame_targets)
         print(response)
         return self.clean_text(response)
 
@@ -57,8 +79,8 @@ class ModelHandler:
                 {"role": "system", "content": "limit your answers to a couple of sentences "}, # + "and answer in the persona of " + random.choice(self.persona_list)},
                 {"role": "user", "content": "create a phrase that is a reason why you survied a round in counter strike, make it very obscure."},
                # {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and the reason I survived was because of " + random.choice(blame_targets)}
-            ])
+                {"role": "user", "content": "make it even more obscure and the reason I survived was because of {choice}"}
+            ], choices=blame_targets)
         print(response)
         return self.clean_text(response)
 
@@ -71,8 +93,8 @@ class ModelHandler:
                 {"role": "system", "content": "You can only respond in 130 characters or less"},
                 {"role": "user", "content": "create a phrase that is an excuse on why you died in a game of dota2, make it very obscure. Start the phrase with I only died because."},
                 {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and blame " + random.choice(blame_targets)}
-            ])
+                {"role": "user", "content": "make it even more obscure and blame {choice}"}
+            ], choices=blame_targets)
         print(response)
         return self.clean_text(response)
 
@@ -86,8 +108,8 @@ class ModelHandler:
                 {"role": "system", "content": "You can only respond in 100 characters or less"},
                 {"role": "user", "content": "create a phrase explaining how we scored in rocket league in spite of something, do not comment on the score"},
                # {"role": "user", "content": "make it even more obscure"},
-                {"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(despite_targets) + ", do not mention anything to do with physics"}
-            ])
+                {"role": "user", "content": "make it even more obscure and add in that is was despite {choice}, do not mention anything to do with physics"}
+            ], choices=despite_targets)
         print(response)
         return self.clean_text(response)
 
@@ -100,7 +122,7 @@ class ModelHandler:
                 {"role": "user", "content": "create a phrase making an excuse of why we got scored on in rocket league"}#,
                 #{"role": "user", "content": "make it even more obscure"},
                 #{"role": "user", "content": "make it even more obscure and add in that is was despite " + random.choice(blame_targets) + ", do not mention anything to do with physics"}
-            ])
+            ], choices=None)
         print(response)
         return self.clean_text(response)
 
@@ -111,7 +133,7 @@ class ModelHandler:
                 {"role": "user", "content": "Whats the most digusting snack you could imagine eating, try combining multiple food items, start your answer with 'sorry I was busy eating' "},
                 {"role": "user", "content": "make it even more obscure"},
                 {"role": "user", "content": "make it even more obscure"}
-            ])
+            ], choices=None)
         print(response)
         return self.clean_text(response)
 
@@ -122,7 +144,7 @@ class ModelHandler:
                 {"role": "user", "content": "create a message venting frustration of a game being paused"},
                 {"role": "user", "content": "make it even more obscure"},
                 {"role": "user", "content": "make it even more obscure"}
-            ])
+            ], choices=None)
         print(response)
         return self.clean_text(response)
 
@@ -132,7 +154,7 @@ class ModelHandler:
                 {"role": "user", "content": "give me a fun fact"},
                 {"role": "user", "content": "make it even more obscure"},
                 {"role": "user", "content": "make it even more obscure"}
-            ])
+            ], choices=None)
         print(response)
         return self.clean_text(response)
 
@@ -140,10 +162,10 @@ class ModelHandler:
         sponsor_list = ["BetterHelp", "Squarespace", "Audible", "NordVPN", "Skillshare", "ExpressVPN", "Manscaped", "Raycon", "HelloFresh", "Dollar Shave Club", "Surfshark", "Raid: Shadow Legends", "World of Tanks", ]
         response = self._chat([
                 #{"role": "system", "content": "You can only respond in 500 characters or less"},
-                {"role": "user", "content": "write a short sponsorship message for the sponsor " + random.choice(sponsor_list) + "start the message with This counter strike clutch was brought to you by"},
+                {"role": "user", "content": "write a short sponsorship message for the sponsor {choice}start the message with This counter strike clutch was brought to you by"},
                 {"role": "user", "content": "make it even more obscure"},
                 {"role": "user", "content": "make it even more obscure"}
-            ])
+            ], choices=sponsor_list)
         print(response)
         return self.clean_text(response)
 
@@ -157,15 +179,15 @@ class ModelHandler:
                 {"role": "user", "content": stt_text},
                 {"role": "user", "content": "make it even more obscure"},
                 {"role": "user", "content": "make it even more obscure"}
-            ])
+            ], choices=["test", "2", "3"])
         print(response)
         return self.clean_text(response)
     def rocket_league_motivational_message(self):
         motivational_list = ["anything unrelated to gaming", "you want to make daddy proud", "puppies"]
         response = self._chat([
                 {"role": "system", "content": "You can only respond in 100 characters or less"},
-                {"role": "user", "content": "write a short message that motivates a team in rocket league ensure to mention "+ random.choice(motivational_list)}
-            ])
+                {"role": "user", "content": "write a short message that motivates a team in rocket league ensure to mention {choice}"}
+            ], choices=motivational_list)
         print(response)
         return self.clean_text(response)
     def clean_text(self, text):
@@ -180,9 +202,9 @@ class ModelHandler:
         demotivational_list = ["anything unrelated to gaming"]
         response = self._chat([
             {"role": "system", "content": "You can only respond in 10-150 characters"},
-            {"role": "user", "content": "write a short message that demotivates a player in video game ensure to mention "+ random.choice(demotivational_list)},
+            {"role": "user", "content": "write a short message that demotivates a player in video game ensure to mention {choice}"},
             {"role": "user", "content": "make it even more obscure and harsh"}
-        ])
+        ], choices=demotivational_list)
         print(response)
         return self.clean_text(response)
 
@@ -248,9 +270,8 @@ class ModelHandler:
             "One. More. Game.",
         ]
         response = self._chat([
-            
-            {"role": "user", "content": "respond with this statement :  '"+ random.choice(rocket_league_quick_chats) + "' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}
-        ])
+            {"role": "user", "content": "respond with this statement :  '{choice}' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT"}
+        ], choices=rocket_league_quick_chats)
         print(response)
         return self.clean_text(response)
     def clean_text(self, text):

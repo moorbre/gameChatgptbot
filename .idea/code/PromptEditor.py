@@ -21,20 +21,19 @@ EDITOR_CLOSED_EXIT_CODE = 76
 
 @dataclass
 class ChatCall:
-    kind: str
     method: str
-    name: str
     index: int
     start: int
     end: int
     expression: str
+    choices_start: int
+    choices_end: int
+    choices_expression: str
 
     @property
     def label(self):
         suffix = f" ({self.index + 1})" if self.index else ""
-        if self.kind == "chat":
-            return f"{self.method} - _chat prompt{suffix}"
-        return f"{self.method} - random.choice({self.name}){suffix}"
+        return f"{self.method}{suffix}"
 
 
 class ChatCallVisitor(ast.NodeVisitor):
@@ -44,8 +43,7 @@ class ChatCallVisitor(ast.NodeVisitor):
         self.class_name = None
         self.method_name = None
         self.calls = []
-        self.choice_names = {}
-        self.list_assignments = []
+        self.assignments = {}
 
     def visit_ClassDef(self, node):
         previous_class = self.class_name
@@ -62,20 +60,6 @@ class ChatCallVisitor(ast.NodeVisitor):
     visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_Call(self, node):
-        if (
-            self.class_name == "ModelHandler"
-            and self.method_name is not None
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "choice"
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "random"
-            and node.args
-            and isinstance(node.args[0], ast.Name)
-        ):
-            self.choice_names.setdefault(self.method_name, set()).add(
-                node.args[0].id
-            )
-
         is_chat_call = (
             self.class_name == "ModelHandler"
             and self.method_name is not None
@@ -88,30 +72,46 @@ class ChatCallVisitor(ast.NodeVisitor):
             expression = node.args[0]
             start = self._offset(expression.lineno, expression.col_offset)
             end = self._offset(expression.end_lineno, expression.end_col_offset)
+            choices_keyword = next(
+                (keyword for keyword in node.keywords if keyword.arg == "choices"),
+                None,
+            )
+            if choices_keyword is None:
+                raise ValueError(
+                    f"{self.method_name} must pass choices= to self._chat."
+                )
+            choices_expression = choices_keyword.value
+            if isinstance(choices_expression, ast.Name):
+                choices_expression = self.assignments.get(
+                    (self.method_name, choices_expression.id), choices_expression
+                )
+            choices_start = self._offset(
+                choices_expression.lineno, choices_expression.col_offset
+            )
+            choices_end = self._offset(
+                choices_expression.end_lineno, choices_expression.end_col_offset
+            )
             self.calls.append(
                 ChatCall(
-                    kind="chat",
                     method=self.method_name,
-                    name="_chat prompt",
                     index=sum(call.method == self.method_name for call in self.calls),
                     start=start,
                     end=end,
                     expression=self.source[start:end],
+                    choices_start=choices_start,
+                    choices_end=choices_end,
+                    choices_expression=self.source[choices_start:choices_end],
                 )
             )
         self.generic_visit(node)
 
     def visit_Assign(self, node):
-        if (
-            self.class_name == "ModelHandler"
-            and self.method_name is not None
-            and isinstance(node.value, (ast.List, ast.Tuple))
-        ):
+        if self.class_name == "ModelHandler" and self.method_name is not None:
             for target in node.targets:
                 if isinstance(target, ast.Name):
-                    self.list_assignments.append(
-                        (self.method_name, target.id, node.value)
-                    )
+                    self.assignments[
+                        (self.method_name, target.id)
+                    ] = node.value
         self.generic_visit(node)
 
     def _offset(self, line_number, byte_column):
@@ -125,32 +125,11 @@ def read_source(path):
         return source_file.read()
 
 
-def find_editable_expressions(source):
+def find_prompt_calls(source):
     tree = ast.parse(source)
     visitor = ChatCallVisitor(source)
     visitor.visit(tree)
-    expressions = visitor.calls[:]
-    choice_counts = {}
-    for method, name, node in visitor.list_assignments:
-        if name not in visitor.choice_names.get(method, set()):
-            continue
-        start = visitor._offset(node.lineno, node.col_offset)
-        end = visitor._offset(node.end_lineno, node.end_col_offset)
-        key = (method, name)
-        index = choice_counts.get(key, 0)
-        choice_counts[key] = index + 1
-        expressions.append(
-            ChatCall(
-                kind="choice",
-                method=method,
-                name=name,
-                index=index,
-                start=start,
-                end=end,
-                expression=source[start:end],
-            )
-        )
-    return sorted(expressions, key=lambda expression: expression.start)
+    return sorted(visitor.calls, key=lambda call: call.start)
 
 
 class PromptEditor(tk.Tk):
@@ -166,11 +145,12 @@ class PromptEditor(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._close_editor)
 
         self.source = read_source(self.path)
-        self.expressions = find_editable_expressions(self.source)
+        self.calls = find_prompt_calls(self.source)
         self.hotkeys = load_hotkeys()
+        self.prompt_drafts = {}
+        self.hotkey_drafts = {}
         self.selected_call = None
         self.selected_event = None
-        self.selected_hotkey = ""
 
         self._build_ui()
         self._populate_calls()
@@ -180,7 +160,7 @@ class PromptEditor(tk.Tk):
         self.rowconfigure(1, weight=1)
         ttk.Label(
             self,
-            text="Select a chat prompt or random-choice list, edit it, and save to ModelHandler.py.",
+            text="Select a prompt, edit its message and optional choices, then save.",
             padding=(12, 10),
         ).grid(row=0, column=0, sticky="w")
 
@@ -192,15 +172,14 @@ class PromptEditor(tk.Tk):
         panes.add(call_frame, weight=1)
         panes.add(editor_frame, weight=4)
 
-        ttk.Label(call_frame, text="Chat calls").pack(anchor="w", pady=(0, 6))
+        ttk.Label(call_frame, text="Prompts").pack(anchor="w", pady=(0, 6))
         self.call_list = tk.Listbox(call_frame, exportselection=False)
         self.call_list.pack(fill="both", expand=True)
         self.call_list.bind("<<ListboxSelect>>", self._on_select)
 
-        ttk.Label(
-            editor_frame,
-            text="Messages (Python expression)",
-        ).pack(anchor="w", pady=(0, 6))
+        ttk.Label(editor_frame, text="Messages (Python expression)").pack(
+            anchor="w", pady=(0, 6)
+        )
         hotkey_frame = ttk.Frame(editor_frame)
         hotkey_frame.pack(fill="x", pady=(0, 8))
         self.hotkey_label = tk.StringVar(value="Hotkey")
@@ -211,24 +190,40 @@ class PromptEditor(tk.Tk):
             hotkey_frame,
             text="Examples: shift+equal, minus, ctrl+f1",
         ).pack(side="left", padx=(8, 0))
-        text_frame = ttk.Frame(editor_frame)
-        text_frame.pack(fill="both", expand=True)
-        self.editor = tk.Text(text_frame, wrap="none", undo=True, font=("Consolas", 10))
-        vertical_scroll = ttk.Scrollbar(
-            text_frame, orient="vertical", command=self.editor.yview
+        messages_frame = ttk.Frame(editor_frame)
+        messages_frame.pack(fill="both", expand=True)
+        self.editor = tk.Text(
+            messages_frame, wrap="none", undo=True, font=("Consolas", 10), height=14
         )
-        horizontal_scroll = ttk.Scrollbar(
-            text_frame, orient="horizontal", command=self.editor.xview
+        messages_scroll = ttk.Scrollbar(
+            messages_frame, orient="vertical", command=self.editor.yview
         )
-        self.editor.configure(
-            yscrollcommand=vertical_scroll.set,
-            xscrollcommand=horizontal_scroll.set,
-        )
+        self.editor.configure(yscrollcommand=messages_scroll.set)
         self.editor.grid(row=0, column=0, sticky="nsew")
-        vertical_scroll.grid(row=0, column=1, sticky="ns")
-        horizontal_scroll.grid(row=1, column=0, sticky="ew")
-        text_frame.rowconfigure(0, weight=1)
-        text_frame.columnconfigure(0, weight=1)
+        messages_scroll.grid(row=0, column=1, sticky="ns")
+        messages_frame.rowconfigure(0, weight=1)
+        messages_frame.columnconfigure(0, weight=1)
+
+        ttk.Label(
+            editor_frame,
+            text=(
+                "Random choices (Python list/tuple or None; use {choice} in a "
+                "message, or the choice is added as a user message)"
+            ),
+        ).pack(anchor="w", pady=(8, 6))
+        choices_frame = ttk.Frame(editor_frame)
+        choices_frame.pack(fill="both", expand=True)
+        self.choices_editor = tk.Text(
+            choices_frame, wrap="none", undo=True, font=("Consolas", 10), height=8
+        )
+        choices_scroll = ttk.Scrollbar(
+            choices_frame, orient="vertical", command=self.choices_editor.yview
+        )
+        self.choices_editor.configure(yscrollcommand=choices_scroll.set)
+        self.choices_editor.grid(row=0, column=0, sticky="nsew")
+        choices_scroll.grid(row=0, column=1, sticky="ns")
+        choices_frame.rowconfigure(0, weight=1)
+        choices_frame.columnconfigure(0, weight=1)
 
         buttons = ttk.Frame(self, padding=12)
         buttons.grid(row=2, column=0, sticky="ew")
@@ -247,10 +242,10 @@ class PromptEditor(tk.Tk):
 
     def _populate_calls(self, selected_index=0):
         self.call_list.delete(0, tk.END)
-        for expression in self.expressions:
-            self.call_list.insert(tk.END, expression.label)
-        if self.expressions:
-            selected_index = min(selected_index, len(self.expressions) - 1)
+        for call in self.calls:
+            self.call_list.insert(tk.END, call.label)
+        if self.calls:
+            selected_index = min(selected_index, len(self.calls) - 1)
             self.call_list.selection_set(selected_index)
             self.call_list.activate(selected_index)
             self._show_call(selected_index)
@@ -258,123 +253,205 @@ class PromptEditor(tk.Tk):
     def _editor_text(self):
         return self.editor.get("1.0", "end-1c")
 
-    def _is_dirty(self):
-        return self.selected_call is not None and (
-            self._editor_text() != self.selected_call.expression
-            or (
-                self.selected_event is not None
-                and self.hotkey_entry.get().strip() != self.selected_hotkey
-            )
+    def _choices_text(self):
+        return self.choices_editor.get("1.0", "end-1c")
+
+    def _source_line_endings(self, text):
+        newline = "\r\n" if "\r\n" in self.source else "\n"
+        return text.replace("\r\n", "\n").replace("\n", newline)
+
+    def _capture_current_draft(self):
+        if self.selected_call is None:
+            return
+        key = (self.selected_call.method, self.selected_call.index)
+        prompt = self._editor_text()
+        choices = self._choices_text()
+        original_prompt = self.selected_call.expression.replace("\r\n", "\n")
+        original_choices = self.selected_call.choices_expression.replace(
+            "\r\n", "\n"
         )
+        if prompt != original_prompt or choices != original_choices:
+            self.prompt_drafts[key] = (prompt, choices)
+        else:
+            self.prompt_drafts.pop(key, None)
+
+        if self.selected_event is not None:
+            game, event = self.selected_event
+            hotkey = self.hotkey_entry.get().strip()
+            original_hotkey = self.hotkeys[game][event]
+            if hotkey != original_hotkey:
+                self.hotkey_drafts[self.selected_event] = hotkey
+            else:
+                self.hotkey_drafts.pop(self.selected_event, None)
+
+    def _is_dirty(self):
+        self._capture_current_draft()
+        return bool(self.prompt_drafts or self.hotkey_drafts)
 
     def _on_select(self, _event=None):
         selection = self.call_list.curselection()
         if not selection:
             return
-        next_index = selection[0]
-        if self._is_dirty():
-            choice = messagebox.askyesnocancel(
-                "Unsaved changes",
-                "Save changes to this call before switching?",
-                parent=self,
-            )
-            if choice is None:
-                self._restore_selection()
-                return
-            if choice:
-                if not self._save_and_restart_bot():
-                    self._restore_selection()
-                return
-        self._show_call(next_index)
-
-    def _restore_selection(self):
-        if self.selected_call is None:
-            return
-        index = self.expressions.index(self.selected_call)
-        self.call_list.selection_clear(0, tk.END)
-        self.call_list.selection_set(index)
-        self.call_list.activate(index)
+        self._capture_current_draft()
+        self._show_call(selection[0])
 
     def _show_call(self, index):
-        self.selected_call = self.expressions[index]
+        self.selected_call = self.calls[index]
+        call_key = (self.selected_call.method, self.selected_call.index)
+        prompt, choices = self.prompt_drafts.get(
+            call_key,
+            (
+                self.selected_call.expression.replace("\r\n", "\n"),
+                self.selected_call.choices_expression.replace("\r\n", "\n"),
+            ),
+        )
         self.editor.delete("1.0", tk.END)
-        self.editor.insert("1.0", self.selected_call.expression)
+        self.editor.insert("1.0", prompt)
+        self.choices_editor.delete("1.0", tk.END)
+        self.choices_editor.insert("1.0", choices)
         self.selected_event = HOTKEY_EVENTS_BY_METHOD.get(self.selected_call.method)
         self.hotkey_entry.configure(state="normal")
         self.hotkey_entry.delete(0, tk.END)
         if self.selected_event is None:
             self.hotkey_label.set("Hotkey")
-            self.selected_hotkey = ""
             self.hotkey_entry.insert(0, "Not bound in autoTyper")
             self.hotkey_entry.configure(state="readonly")
         else:
             game, event = self.selected_event
             self.hotkey_label.set(f"Hotkey ({game})")
-            self.selected_hotkey = self.hotkeys[game][event]
-            self.hotkey_entry.insert(0, self.selected_hotkey)
-        self.status.set(f"Editing {self.selected_call.label}")
+            self.hotkey_entry.insert(
+                0,
+                self.hotkey_drafts.get(
+                    self.selected_event, self.hotkeys[game][event]
+                ),
+            )
+        has_hotkey_draft = (
+            self.selected_event is not None
+            and self.selected_event in self.hotkey_drafts
+        )
+        suffix = (
+            " (unsaved)"
+            if call_key in self.prompt_drafts or has_hotkey_draft
+            else ""
+        )
+        self.status.set(f"Editing {self.selected_call.label}{suffix}")
 
     def _save(self):
-        if self.selected_call is None:
-            return False
-        expression = self._editor_text().strip()
-        if not expression:
-            messagebox.showerror("Invalid prompt", "The message expression is empty.")
-            return False
+        self._capture_current_draft()
+        if not self.prompt_drafts:
+            return True
         try:
-            parsed_expression = ast.parse(expression, mode="eval").body
-            if self.selected_call.kind == "choice" and not isinstance(
-                parsed_expression, (ast.List, ast.Tuple)
-            ):
-                raise SyntaxError("A random-choice source must remain a list or tuple.")
             disk_source = read_source(self.path)
             if disk_source != self.source:
                 raise RuntimeError(
                     "ModelHandler.py changed outside this editor. Reload the file "
                     "before saving to avoid overwriting those changes."
                 )
-            updated_source = (
-                self.source[: self.selected_call.start]
-                + expression
-                + self.source[self.selected_call.end :]
-            )
+            replacements = {}
+            for call_key, (expression, choices_expression) in self.prompt_drafts.items():
+                call = next(
+                    call
+                    for call in self.calls
+                    if (call.method, call.index) == call_key
+                )
+                expression = expression.strip()
+                choices_expression = choices_expression.strip()
+                if not expression:
+                    raise ValueError(f"{call.method}: the message expression is empty.")
+                if not choices_expression:
+                    raise ValueError(
+                        f"{call.method}: enter a choices list/tuple or None."
+                    )
+
+                parsed_expression = ast.parse(expression, mode="eval").body
+                parsed_choices = ast.parse(choices_expression, mode="eval").body
+                if not isinstance(parsed_expression, (ast.List, ast.Tuple)):
+                    raise ValueError(
+                        f"{call.method}: messages must be a Python list or tuple."
+                    )
+                choices_are_none = (
+                    isinstance(parsed_choices, ast.Constant)
+                    and parsed_choices.value is None
+                )
+                if not choices_are_none and not isinstance(
+                    parsed_choices, (ast.List, ast.Tuple)
+                ):
+                    raise ValueError(
+                        f"{call.method}: choices must be a Python list, tuple, or None."
+                    )
+                has_choice_placeholder = any(
+                    isinstance(node, ast.Constant)
+                    and isinstance(node.value, str)
+                    and "{choice}" in node.value
+                    for node in ast.walk(parsed_expression)
+                )
+                if has_choice_placeholder and (
+                    choices_are_none or not parsed_choices.elts
+                ):
+                    raise ValueError(
+                        f"{call.method}: this prompt uses {{choice}}; add at least "
+                        "one choice value."
+                    )
+
+                replacements[(call.start, call.end)] = self._source_line_endings(
+                    expression
+                )
+                choices_range = (call.choices_start, call.choices_end)
+                replacement = self._source_line_endings(choices_expression)
+                previous = replacements.get(choices_range)
+                if previous is not None and previous != replacement:
+                    raise ValueError(
+                        "Multiple prompts share one choices list; give them the "
+                        "same list before saving."
+                    )
+                replacements[choices_range] = replacement
+
+            ranges = sorted(replacements)
+            for previous, current in zip(ranges, ranges[1:]):
+                if current[0] < previous[1]:
+                    raise ValueError("Prompt edits overlap in ModelHandler.py.")
+
+            updated_source = self.source
+            for (start, end), replacement in sorted(
+                replacements.items(), reverse=True
+            ):
+                updated_source = (
+                    updated_source[:start] + replacement + updated_source[end:]
+                )
             compile(updated_source, str(self.path), "exec")
-            updated_expressions = find_editable_expressions(updated_source)
+            updated_calls = find_prompt_calls(updated_source)
             selected_key = (
-                self.selected_call.kind,
-                self.selected_call.method,
-                self.selected_call.name,
-                self.selected_call.index,
+                (self.selected_call.method, self.selected_call.index)
+                if self.selected_call is not None
+                else None
             )
             new_index = next(
                 index
-                for index, editable_expression in enumerate(updated_expressions)
-                if (
-                    editable_expression.kind,
-                    editable_expression.method,
-                    editable_expression.name,
-                    editable_expression.index,
-                )
-                == selected_key
+                for index, call in enumerate(updated_calls)
+                if selected_key == (call.method, call.index)
             )
-            with self.path.open("w", encoding="utf-8", newline="") as source_file:
-                source_file.write(updated_source)
+            if updated_source != self.source:
+                with self.path.open("w", encoding="utf-8", newline="") as source_file:
+                    source_file.write(updated_source)
             self.source = updated_source
-            self.expressions = updated_expressions
+            self.calls = updated_calls
+            self.prompt_drafts.clear()
             self._populate_calls(new_index)
             self.status.set("Saved. Restart the bot to apply the prompt.")
             return True
-        except (OSError, SyntaxError, RuntimeError, StopIteration) as error:
+        except (OSError, SyntaxError, RuntimeError, StopIteration, ValueError) as error:
             messagebox.showerror("Could not save prompt", str(error))
             return False
 
     def _save_and_restart_bot(self):
-        updated_hotkeys = dict(self.hotkeys)
+        self._capture_current_draft()
+        updated_hotkeys = {
+            game: dict(game_hotkeys)
+            for game, game_hotkeys in self.hotkeys.items()
+        }
         try:
-            if self.selected_event is not None:
-                game, event = self.selected_event
-                updated_hotkeys[game] = dict(updated_hotkeys[game])
-                updated_hotkeys[game][event] = self.hotkey_entry.get()
+            for (game, event), hotkey in self.hotkey_drafts.items():
+                updated_hotkeys[game][event] = hotkey
             updated_hotkeys = validate_hotkeys(updated_hotkeys)
             if load_hotkeys() != self.hotkeys:
                 raise RuntimeError(
@@ -391,12 +468,12 @@ class PromptEditor(tk.Tk):
         except (OSError, ValueError) as error:
             messagebox.showerror("Could not save hotkey", str(error))
             return False
+        self.hotkey_drafts.clear()
         if self.selected_event is not None:
             game, event = self.selected_event
-            self.selected_hotkey = self.hotkeys[game][event]
             self.hotkey_entry.configure(state="normal")
             self.hotkey_entry.delete(0, tk.END)
-            self.hotkey_entry.insert(0, self.selected_hotkey)
+            self.hotkey_entry.insert(0, self.hotkeys[game][event])
         if not self.managed_by_autotyper:
             bot_path = Path(__file__).with_name("autoTyper.py")
             try:
@@ -424,9 +501,14 @@ class PromptEditor(tk.Tk):
         ):
             return
         try:
-            self.source = read_source(self.path)
-            self.expressions = find_editable_expressions(self.source)
-            self.hotkeys = load_hotkeys()
+            source = read_source(self.path)
+            calls = find_prompt_calls(source)
+            hotkeys = load_hotkeys()
+            self.prompt_drafts.clear()
+            self.hotkey_drafts.clear()
+            self.source = source
+            self.calls = calls
+            self.hotkeys = hotkeys
             self._populate_calls()
             self.status.set("Reloaded from ModelHandler.py")
         except (OSError, SyntaxError) as error:

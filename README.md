@@ -39,9 +39,12 @@ cd .idea\code
 python PromptEditor.py
 ```
 
-Select a prompt or random-choice list, edit its Python expression, and click
-**Save & Restart Bot**. The editor validates the updated Python before saving,
-then restarts the bot and reloads the updated prompts.
+Select a prompt to edit its message and optional random-choice list together,
+switch between prompts without saving, and click **Save & Restart Bot** when
+ready. Put `{choice}` in a message to insert the selected value there; if no
+placeholder is present, the selected value is added as a separate user message.
+The editor validates the updated Python before saving, then restarts the bot and
+reloads the updated prompts.
 For prompts invoked by `autoTyper.py`, edit the game-scoped **Hotkey** field as
 well (for example, `shift+equal` or `ctrl+f1`); changes are saved in
 `hotkeys.json`. The same key may be assigned to prompts in different games.

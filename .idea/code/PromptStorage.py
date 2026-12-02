@@ -16,11 +16,12 @@ def validate_prompts(prompts):
         raise ValueError("Prompt configuration must be a JSON object.")
 
     validated = {}
-    variant_names = {}
+    prompt_names = set()
     for key, prompt in prompts.items():
-        if not isinstance(key, str) or not isinstance(prompt, dict):
+        if not isinstance(key, str) or not key or not isinstance(prompt, dict):
             raise ValueError("Each prompt configuration must be a JSON object.")
         if set(prompt) != {
+            "action",
             "system",
             "user",
             "choices",
@@ -29,9 +30,16 @@ def validate_prompts(prompts):
             "name",
         }:
             raise ValueError(f"Invalid prompt configuration for {key}.")
+        action = prompt["action"]
+        if not isinstance(action, str) or not action.strip():
+            raise ValueError(f"Prompt action for {key} must be a non-empty string.")
         name = prompt["name"]
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"Prompt name for {key} must be a non-empty string.")
+        normalized_name = name.strip().casefold()
+        if normalized_name in prompt_names:
+            raise ValueError(f"Prompt names must be unique: {name}.")
+        prompt_names.add(normalized_name)
         if not isinstance(prompt["system"], str) or not isinstance(
             prompt["user"], str
         ):
@@ -54,15 +62,6 @@ def validate_prompts(prompts):
             raise ValueError(f"Prompt temperature for {key} must be from 0 to 2.")
         if prompt["game"] not in PROMPT_GAMES:
             raise ValueError(f"Prompt game for {key} must be one of {PROMPT_GAMES}.")
-        method, separator, index = key.rpartition(":")
-        if separator and index.isdigit() and int(index) > 0:
-            names = variant_names.setdefault(method, set())
-            normalized_name = name.strip().casefold()
-            if normalized_name in names:
-                raise ValueError(
-                    f"Variant names for {method} must be unique."
-                )
-            names.add(normalized_name)
         validated[key] = dict(prompt)
     return validated
 

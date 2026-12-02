@@ -4,16 +4,19 @@
     "goal_against": "ctrl+f2",
     "motivational": "ctrl+f3",
     "demotivational": "ctrl+f4",
-    "fake_quick_chat": "ctrl+f6"
+    "fake_quick_chat": "ctrl+f5"
   },
   "Counter-Strike 2": {
-    "death": "minus",
-    "round_survived": "ctrl+f7"
+    "death": "ctrl+f2",
+    "round_survived": "ctrl+f1"
   },
   "Dota 2": {
-    "death": "ctrl+f6"
+    "death": "ctrl+f2"
   },
   "Global": {
     "stt_message": "ctrl+f10"
+  },
+  "Custom Prompts": {
+    "custom-e7dd7e9b89a24c5681fec0db1e59d6c6": "ctrl+f6"
   }
 }

@@ -18,6 +18,7 @@ import pyautogui
 from Hotkeys import load_hotkeys, parse_hotkey
 import ModelHandler as model_handler_module
 from ModelHandler import ModelHandler
+from PromptStorage import load_prompts
 
 
 POLL_INTERVAL_SECONDS = 2
@@ -29,7 +30,7 @@ HOTKEY_KEY_ALIASES = {
     "minus": {"-", "minus", "subtract"},
     "slash": {"/", "slash", "divide"},
     "period": {".", "period", "decimal"},
-    "period": {"*", "asterix", "star"},
+    "asterix": {"*", "asterix", "star"},
 }
 
 
@@ -55,7 +56,7 @@ class GameProfile:
     process_names: Tuple[str, ...]
     window_title: str
     chat_open_key: str
-    event_generators: Dict[str, str]
+    event_prompts: Dict[str, str]
 
 
 GAME_PROFILES = (
@@ -64,7 +65,7 @@ GAME_PROFILES = (
         process_names=("rocketleague.exe",),
         window_title="rocket league",
         chat_open_key="t",
-        event_generators={
+        event_prompts={
             "goal": "rocketleague_scored",
             "goal_against": "rocketleague_scored_against",
             "motivational": "rocket_league_motivational_message",
@@ -78,7 +79,7 @@ GAME_PROFILES = (
         process_names=("cs2.exe",),
         window_title="counter-strike 2",
         chat_open_key="y",
-        event_generators={
+        event_prompts={
             "death": "cs2_died_excuse",
             "round_survived": "cs2_survived_excuse",
             "stt_message": "stt_message",
@@ -89,7 +90,7 @@ GAME_PROFILES = (
         process_names=("dota2.exe",),
         window_title="dota 2",
         chat_open_key="y",
-        event_generators={
+        event_prompts={
             "death": "dota2_died_excuse",
             "stt_message": "stt_message",
         },
@@ -158,6 +159,23 @@ def hotkey_matches(event, hotkey: str) -> bool:
     )
 
 
+def match_custom_prompt(
+    event,
+    profile: GameProfile,
+    hotkeys: Dict[str, Dict[str, str]],
+    prompts: Dict[str, Dict],
+) -> Optional[str]:
+    for prompt_id, hotkey in hotkeys.get("Custom Prompts", {}).items():
+        prompt = prompts.get(prompt_id)
+        if (
+            prompt is not None
+            and prompt["game"] in ("Any Game", profile.name)
+            and hotkey_matches(event, hotkey)
+        ):
+            return prompt_id
+    return None
+
+
 def handle_manual_score_key(
     event,
     event_queues: Dict[str, queue.Queue],
@@ -165,6 +183,7 @@ def handle_manual_score_key(
     typing_active: threading.Event,
     hotkeys: Dict[str, Dict[str, str]],
     debug_profile: Optional[GameProfile] = None,
+    prompts: Optional[Dict[str, Dict]] = None,
 ) -> None:
     if typing_active.is_set() or event.event_type != keyboard.KEY_DOWN:
         return
@@ -180,17 +199,29 @@ def handle_manual_score_key(
                 ),
                 None,
             )
-        if game_event is None or not is_game_focused(profile, debug_profile):
+        custom_prompt_id = (
+            match_custom_prompt(event, profile, hotkeys, prompts)
+            if prompts is not None
+            else None
+        )
+        if game_event is None and custom_prompt_id is None:
+            continue
+        if not is_game_focused(profile, debug_profile):
             continue
 
-        debounce_key = (profile.name, game_event)
+        queued_event = (
+            f"custom_prompt:{custom_prompt_id}"
+            if custom_prompt_id is not None
+            else game_event
+        )
+        debounce_key = (profile.name, queued_event)
         now = time.monotonic()
         if now - last_event_times.get(debounce_key, 0) < 0.5:
             return
 
         last_event_times[debounce_key] = now
-        event_queues[profile.name].put(game_event)
-        print(f"Queued {profile.name} {game_event} event.")
+        event_queues[profile.name].put(queued_event)
+        print(f"Queued {profile.name} {queued_event} event.")
         return
 
 
@@ -269,16 +300,26 @@ def handle_game_event(
     typing_active: threading.Event,
     debug_profile: Optional[GameProfile] = None,
 ) -> None:
-    generator_name = profile.event_generators.get(event)
-    if generator_name is None:
+    prompt_action = profile.event_prompts.get(event)
+    if prompt_action is None:
         raise ValueError(f"Unsupported {profile.name} event: {event}")
 
-    previous_game = model_handler.current_game
-    model_handler.current_game = profile.name
-    try:
-        message = getattr(model_handler, generator_name)()
-    finally:
-        model_handler.current_game = previous_game
+    message = model_handler.generate_prompt(prompt_action, profile.name)
+    if message:
+        type_game_chat(profile, message, typing_active, debug_profile)
+
+
+def handle_custom_prompt(
+    profile: GameProfile,
+    prompt_id: str,
+    model_handler: ModelHandler,
+    typing_active: threading.Event,
+    debug_profile: Optional[GameProfile] = None,
+) -> None:
+    prompt = model_handler.prompt_overrides.get(prompt_id)
+    if prompt is None:
+        raise ValueError(f"Unknown custom prompt: {prompt_id}")
+    message = model_handler.generate_prompt(prompt["action"], profile.name)
     if message:
         type_game_chat(profile, message, typing_active, debug_profile)
 
@@ -292,6 +333,7 @@ def _run_monitoring_session(
     last_event_times = {}
     detected_names = set()
     hotkeys = load_hotkeys()
+    prompts = load_prompts()
     key_hook = keyboard.hook(
         lambda event: handle_manual_score_key(
             event,
@@ -300,6 +342,7 @@ def _run_monitoring_session(
             typing_active,
             hotkeys,
             debug_profile,
+            prompts,
         )
     )
     prompt_editor_process = open_prompt_editor()
@@ -338,13 +381,22 @@ def _run_monitoring_session(
             for profile in running_games:
                 events = read_game_events(profile, event_queues)
                 for event in events:
-                    handle_game_event(
-                        profile,
-                        event,
-                        model_handler,
-                        typing_active,
-                        debug_profile,
-                    )
+                    if event.startswith("custom_prompt:"):
+                        handle_custom_prompt(
+                            profile,
+                            event.partition(":")[2],
+                            model_handler,
+                            typing_active,
+                            debug_profile,
+                        )
+                    else:
+                        handle_game_event(
+                            profile,
+                            event,
+                            model_handler,
+                            typing_active,
+                            debug_profile,
+                        )
 
             detected_names = current_names
             time.sleep(POLL_INTERVAL_SECONDS)

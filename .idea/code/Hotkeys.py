@@ -23,6 +23,7 @@ DEFAULT_HOTKEYS = {
     "Global": {
         "stt_message": "ctrl+f10",
     },
+    "Custom Prompts": {},
 }
 HOTKEY_EVENTS_BY_METHOD = {
     "rocketleague_scored": ("Rocket League", "goal"),
@@ -93,6 +94,23 @@ def validate_hotkeys(hotkeys):
     for game, game_hotkeys in hotkeys.items():
         if not isinstance(game_hotkeys, dict):
             raise ValueError(f"Hotkeys for {game} must be a JSON object.")
+        if game == "Custom Prompts":
+            custom_hotkeys = {}
+            for prompt_id, value in game_hotkeys.items():
+                if not isinstance(prompt_id, str) or not prompt_id:
+                    raise ValueError(
+                        "Custom prompt hotkey IDs must be non-empty strings."
+                    )
+                modifiers, key = parse_hotkey(value)
+                custom_hotkeys[prompt_id] = "+".join((*modifiers, key))
+            parsed_custom_hotkeys = {
+                prompt_id: parse_hotkey(value)
+                for prompt_id, value in custom_hotkeys.items()
+            }
+            if len(set(parsed_custom_hotkeys.values())) != len(parsed_custom_hotkeys):
+                raise ValueError("Each custom prompt must have a unique hotkey.")
+            normalized[game] = custom_hotkeys
+            continue
         unknown_events = set(game_hotkeys) - set(DEFAULT_HOTKEYS[game])
         if unknown_events:
             raise ValueError(
@@ -108,6 +126,17 @@ def validate_hotkeys(hotkeys):
         }
         if len(set(parsed.values())) != len(parsed):
             raise ValueError(f"Each prompt in {game} must have a unique hotkey.")
+    event_hotkeys = {
+        parse_hotkey(value)
+        for game, game_hotkeys in normalized.items()
+        if game != "Custom Prompts"
+        for value in game_hotkeys.values()
+    }
+    if any(
+        parse_hotkey(value) in event_hotkeys
+        for value in normalized["Custom Prompts"].values()
+    ):
+        raise ValueError("Custom prompt hotkeys must not overlap built-in hotkeys.")
     return normalized
 
 

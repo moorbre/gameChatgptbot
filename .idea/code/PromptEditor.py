@@ -516,14 +516,11 @@ class PromptEditor(tk.Tk):
         )
         self.status.set(f"Editing {self.selected_call.label}{suffix}")
         self.remove_prompt_button.configure(
-            state=(
-                "normal"
-                if sum(
-                    call.action == self.selected_call.action for call in self.calls
-                )
-                > 1
-                else "disabled"
+            state="normal"
+            if self.prompt_service.can_remove_prompt(
+                self.prompt_overrides, self.selected_call.prompt_id
             )
+            else "disabled"
         )
 
     def _add_prompt(self):
@@ -551,11 +548,8 @@ class PromptEditor(tk.Tk):
     def _remove_prompt(self):
         if self.selected_call is None:
             return
-        if (
-            self.selected_call.action in HOTKEY_EVENTS_BY_METHOD
-            and sum(
-                call.action == self.selected_call.action for call in self.calls
-            ) <= 1
+        if not self.prompt_service.can_remove_prompt(
+            self.prompt_overrides, self.selected_call.prompt_id
         ):
             messagebox.showwarning(
                 "Keep one prompt",

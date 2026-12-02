@@ -165,6 +165,15 @@ class PromptService:
         }
         return self.save_prompts(updated_prompts), prompt_id
 
+    @staticmethod
+    def can_remove_prompt(prompts, prompt_id):
+        action = prompts[prompt_id]["action"]
+        if action not in HOTKEY_EVENTS_BY_METHOD:
+            return True
+        return sum(
+            prompt["action"] == action for prompt in prompts.values()
+        ) > 1
+
     def remove_prompt(self, current_prompts, current_hotkeys, prompt_id):
         self._assert_prompts_current(current_prompts, "removing a prompt")
         if self.load_hotkeys() != current_hotkeys:

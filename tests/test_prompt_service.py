@@ -105,6 +105,17 @@ class PromptServiceTests(unittest.TestCase):
         self.assertNotIn("goal-id", remaining)
         self.assertNotIn("goal-id", updated_hotkeys["Custom Prompts"])
 
+    def test_removal_availability_allows_solo_custom_prompt(self):
+        prompts = {
+            "built-in": prompt("rocketleague_scored", "Goal"),
+            "custom": prompt("custom-id", "Custom"),
+        }
+        self.assertFalse(self.service.can_remove_prompt(prompts, "built-in"))
+        self.assertTrue(self.service.can_remove_prompt(prompts, "custom"))
+
+        prompts["second-built-in"] = prompt("rocketleague_scored", "Second Goal")
+        self.assertTrue(self.service.can_remove_prompt(prompts, "built-in"))
+
     def test_conflicting_external_prompt_change_is_detected(self):
         external = dict(self.prompts)
         external["external"] = prompt("other", "External")

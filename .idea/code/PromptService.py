@@ -1,3 +1,5 @@
+"""Coordinates prompt CRUD, validation, filtering, persistence, and hotkey updates independently of the editor UI."""
+
 import ast
 from copy import deepcopy
 from uuid import uuid4

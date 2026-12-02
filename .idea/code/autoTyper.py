@@ -1,3 +1,5 @@
+"""Detects supported games, queues built-in and custom hotkey events, dispatches prompts, and types responses into game chat."""
+
 import argparse
 import csv
 import ctypes

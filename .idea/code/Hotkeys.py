@@ -1,3 +1,5 @@
+"""Defines built-in and custom prompt hotkeys, parses and validates bindings, and persists them to project JSON."""
+
 import json
 import re
 from copy import deepcopy

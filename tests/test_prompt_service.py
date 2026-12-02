@@ -1,3 +1,5 @@
+"""Tests prompt service validation, persistence, filtering, and custom-hotkey dispatch without live external services."""
+
 import json
 import queue
 import threading

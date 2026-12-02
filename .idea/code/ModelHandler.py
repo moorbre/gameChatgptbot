@@ -1,3 +1,5 @@
+"""Loads prompts, selects them by action and game, formats choices and speech input, and sends chat requests to local Ollama."""
+
 import json
 import os
 import random

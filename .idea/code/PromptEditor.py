@@ -1,3 +1,5 @@
+"""Implements the Tkinter prompt editor and delegates prompt, persistence, and hotkey operations to PromptService."""
+
 from dataclasses import dataclass
 import json
 from pathlib import Path

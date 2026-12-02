@@ -1,3 +1,5 @@
+"""Defines the project prompt JSON location, supported games, and prompt configuration validation and persistence."""
+
 import json
 from pathlib import Path
 

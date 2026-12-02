@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 
-PROMPTS_PATH = Path(__file__).with_name("prompts.json")
+PROMPTS_PATH = Path(__file__).resolve().parents[2] / "config" / "prompts.json"
 PROMPT_GAMES = (
     "Any Game",
     "Rocket League",

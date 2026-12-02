@@ -62,7 +62,7 @@ each role with a blank line. Switch between prompts without saving, then click
 **Save & Restart Bot** when ready. Put `{choice}` in a message to insert the
 selected value there; if no placeholder is present, the selected value is added
 as a separate user message. Prompt text and settings are saved in
-`.idea/code/prompts.json`; hotkeys are stored in `.idea/code/hotkeys.json`.
+`config/prompts.json`; hotkeys are stored in `config/hotkeys.json`.
 Built-in event hotkeys (for example, Rocket League goal) use the configured
 game hotkey. Each custom prompt has its own **Prompt hotkey**, so changing it
 does not change another prompt's binding. Custom prompt hotkeys must be unique

@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 
 
-HOTKEYS_PATH = Path(__file__).with_name("hotkeys.json")
+HOTKEYS_PATH = Path(__file__).resolve().parents[2] / "config" / "hotkeys.json"
 DEFAULT_HOTKEYS = {
     "Rocket League": {
         "goal": "shift+equal",

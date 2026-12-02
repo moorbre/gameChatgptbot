@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
-from typing import Optional, Tuple
+from typing import Optional
 
 from Hotkeys import (
     HOTKEY_EVENTS_BY_METHOD,
@@ -14,6 +14,7 @@ from Hotkeys import (
     save_hotkeys,
     validate_hotkeys,
 )
+from PromptStorage import load_prompts, save_prompts
 
 
 MODEL_HANDLER_PATH = Path(__file__).with_name("ModelHandler.py")
@@ -27,14 +28,9 @@ class ChatCall:
     method: str
     index: int
     start: int
-    end: int
     expression: str
-    choices_start: int
-    choices_end: int
     choices_expression: str
-    temperature_range: Optional[Tuple[int, int]]
     temperature_expression: Optional[str]
-    temperature_insert: int
 
     @property
     def label(self):
@@ -102,39 +98,26 @@ class ChatCallVisitor(ast.NodeVisitor):
                 None,
             )
             if temperature_keyword is None:
-                temperature_range = None
                 temperature_expression = None
             else:
                 temperature_node = temperature_keyword.value
-                temperature_range = (
-                    self._offset(
-                        temperature_node.lineno, temperature_node.col_offset
-                    ),
-                    self._offset(
-                        temperature_node.end_lineno,
-                        temperature_node.end_col_offset,
-                    ),
+                temperature_start = self._offset(
+                    temperature_node.lineno, temperature_node.col_offset
+                )
+                temperature_end = self._offset(
+                    temperature_node.end_lineno, temperature_node.end_col_offset
                 )
                 temperature_expression = self.source[
-                    temperature_range[0] : temperature_range[1]
+                    temperature_start:temperature_end
                 ]
-            choices_argument = choices_keyword.value
-            temperature_insert = self._offset(
-                choices_argument.end_lineno, choices_argument.end_col_offset
-            )
             self.calls.append(
                 ChatCall(
                     method=self.method_name,
                     index=sum(call.method == self.method_name for call in self.calls),
                     start=start,
-                    end=end,
                     expression=self.source[start:end],
-                    choices_start=choices_start,
-                    choices_end=choices_end,
                     choices_expression=self.source[choices_start:choices_end],
-                    temperature_range=temperature_range,
                     temperature_expression=temperature_expression,
-                    temperature_insert=temperature_insert,
                 )
             )
         self.generic_visit(node)
@@ -265,6 +248,7 @@ class PromptEditor(tk.Tk):
 
         self.source = read_source(self.path)
         self.calls = find_prompt_calls(self.source)
+        self.prompt_overrides = load_prompts()
         self.hotkeys = load_hotkeys()
         self.prompt_drafts = {}
         self.hotkey_drafts = {}
@@ -544,10 +528,6 @@ class PromptEditor(tk.Tk):
     def _choices_text(self):
         return self.choices_editor.get("1.0", "end-1c")
 
-    def _source_line_endings(self, text):
-        newline = "\r\n" if "\r\n" in self.source else "\n"
-        return text.replace("\r\n", "\n").replace("\n", newline)
-
     def _capture_current_draft(self):
         if self.selected_call is None:
             return
@@ -556,15 +536,9 @@ class PromptEditor(tk.Tk):
         user_text = self._user_text()
         choices = self._choices_text()
         temperature = self.temperature_entry.get().strip()
-        original_system, original_user = messages_to_text(
-            self.selected_call.expression
+        original_system, original_user, original_choices, original_temperature = (
+            self._prompt_values(self.selected_call)
         )
-        original_choices = self.selected_call.choices_expression.replace(
-            "\r\n", "\n"
-        )
-        original_temperature = self.selected_call.temperature_expression
-        if original_temperature in (None, "None"):
-            original_temperature = ""
         if (
             system_text != original_system
             or user_text != original_user
@@ -589,6 +563,27 @@ class PromptEditor(tk.Tk):
             else:
                 self.hotkey_drafts.pop(self.selected_event, None)
 
+    def _prompt_values(self, call):
+        key = f"{call.method}:{call.index}"
+        prompt = self.prompt_overrides.get(key)
+        if prompt is not None:
+            return (
+                prompt["system"],
+                prompt["user"],
+                repr(prompt["choices"]),
+                "" if prompt["temperature"] is None else str(prompt["temperature"]),
+            )
+        system_text, user_text = messages_to_text(call.expression)
+        temperature = call.temperature_expression
+        if temperature in (None, "None"):
+            temperature = ""
+        return (
+            system_text,
+            user_text,
+            call.choices_expression.replace("\r\n", "\n"),
+            temperature,
+        )
+
     def _is_dirty(self):
         self._capture_current_draft()
         return bool(self.prompt_drafts or self.hotkey_drafts)
@@ -603,19 +598,10 @@ class PromptEditor(tk.Tk):
     def _show_call(self, index):
         self.selected_call = self.calls[index]
         call_key = (self.selected_call.method, self.selected_call.index)
-        system_text, user_text = messages_to_text(self.selected_call.expression)
+        values = self._prompt_values(self.selected_call)
         system_text, user_text, choices, temperature = self.prompt_drafts.get(
             call_key,
-            (
-                system_text,
-                user_text,
-                self.selected_call.choices_expression.replace("\r\n", "\n"),
-                (
-                    ""
-                    if self.selected_call.temperature_expression in (None, "None")
-                    else self.selected_call.temperature_expression
-                ),
-            ),
+            values,
         )
         self.system_editor.delete("1.0", tk.END)
         self.system_editor.insert("1.0", system_text)
@@ -657,13 +643,12 @@ class PromptEditor(tk.Tk):
         if not self.prompt_drafts:
             return True
         try:
-            disk_source = read_source(self.path)
-            if disk_source != self.source:
+            if load_prompts() != self.prompt_overrides:
                 raise RuntimeError(
-                    "ModelHandler.py changed outside this editor. Reload the file "
-                    "before saving to avoid overwriting those changes."
+                    "Prompt settings changed outside this editor. Reload before "
+                    "saving to avoid overwriting those changes."
                 )
-            replacements = {}
+            updated_prompts = dict(self.prompt_overrides)
             for call_key, (
                 system_text,
                 user_text,
@@ -683,7 +668,6 @@ class PromptEditor(tk.Tk):
                     )
 
                 parsed_expression = ast.parse(expression, mode="eval").body
-                parsed_choices = ast.parse(choices_expression, mode="eval").body
                 if (
                     not isinstance(parsed_expression, (ast.List, ast.Tuple))
                     or not parsed_expression.elts
@@ -691,16 +675,19 @@ class PromptEditor(tk.Tk):
                     raise ValueError(
                         f"{call.method}: enter at least one system or user message."
                     )
-                choices_are_none = (
-                    isinstance(parsed_choices, ast.Constant)
-                    and parsed_choices.value is None
-                )
-                if not choices_are_none and not isinstance(
-                    parsed_choices, (ast.List, ast.Tuple)
+                try:
+                    parsed_choices = ast.literal_eval(choices_expression)
+                except (SyntaxError, ValueError) as error:
+                    raise ValueError(
+                        f"{call.method}: choices must be a literal list, tuple, or None."
+                    ) from error
+                if parsed_choices is not None and not isinstance(
+                    parsed_choices, (list, tuple)
                 ):
                     raise ValueError(
-                        f"{call.method}: choices must be a Python list, tuple, or None."
+                        f"{call.method}: choices must be a literal list, tuple, or None."
                     )
+                choices_are_none = parsed_choices is None
                 has_choice_placeholder = any(
                     isinstance(node, ast.Constant)
                     and isinstance(node.value, str)
@@ -708,7 +695,7 @@ class PromptEditor(tk.Tk):
                     for node in ast.walk(parsed_expression)
                 )
                 if has_choice_placeholder and (
-                    choices_are_none or not parsed_choices.elts
+                    choices_are_none or not parsed_choices
                 ):
                     raise ValueError(
                         f"{call.method}: this prompt uses {{choice}}; add at least "
@@ -731,63 +718,43 @@ class PromptEditor(tk.Tk):
                         raise ValueError(
                             f"{call.method}: temperature must be a number from 0 to 2."
                         )
-                    temperature_expression = repr(temperature)
                 else:
-                    temperature_expression = "None"
+                    temperature = None
 
-                replacements[(call.start, call.end)] = self._source_line_endings(
-                    expression
-                )
-                choices_range = (call.choices_start, call.choices_end)
-                replacement = self._source_line_endings(choices_expression)
-                previous = replacements.get(choices_range)
-                if previous is not None and previous != replacement:
-                    raise ValueError(
-                        "Multiple prompts share one choices list; give them the "
-                        "same list before saving."
-                    )
-                replacements[choices_range] = replacement
-                if call.temperature_range is None:
-                    replacements[
-                        (call.temperature_insert, call.temperature_insert)
-                    ] = f", temperature={temperature_expression}"
-                else:
-                    replacements[call.temperature_range] = temperature_expression
+                updated_prompts[f"{call.method}:{call.index}"] = {
+                    "system": system_text,
+                    "user": user_text,
+                    "choices": (
+                        list(parsed_choices)
+                        if isinstance(parsed_choices, tuple)
+                        else parsed_choices
+                    ),
+                    "temperature": temperature,
+                }
 
-            ranges = sorted(replacements)
-            for previous, current in zip(ranges, ranges[1:]):
-                if current[0] < previous[1]:
-                    raise ValueError("Prompt edits overlap in ModelHandler.py.")
-
-            updated_source = self.source
-            for (start, end), replacement in sorted(
-                replacements.items(), reverse=True
-            ):
-                updated_source = (
-                    updated_source[:start] + replacement + updated_source[end:]
-                )
-            compile(updated_source, str(self.path), "exec")
-            updated_calls = find_prompt_calls(updated_source)
             selected_key = (
                 (self.selected_call.method, self.selected_call.index)
                 if self.selected_call is not None
                 else None
             )
             new_index = next(
-                index
-                for index, call in enumerate(updated_calls)
+                index for index, call in enumerate(self.calls)
                 if selected_key == (call.method, call.index)
             )
-            if updated_source != self.source:
-                with self.path.open("w", encoding="utf-8", newline="") as source_file:
-                    source_file.write(updated_source)
-            self.source = updated_source
-            self.calls = updated_calls
+            self.prompt_overrides = save_prompts(updated_prompts)
             self.prompt_drafts.clear()
             self._populate_calls(new_index)
-            self.status.set("Saved. Restart the bot to apply the prompt.")
+            self.status.set(
+                "Saved to your user prompt settings. Restart the bot to apply."
+            )
             return True
-        except (OSError, SyntaxError, RuntimeError, StopIteration, ValueError) as error:
+        except (
+            OSError,
+            RuntimeError,
+            StopIteration,
+            SyntaxError,
+            ValueError,
+        ) as error:
             messagebox.showerror("Could not save prompt", str(error))
             return False
 
@@ -851,15 +818,17 @@ class PromptEditor(tk.Tk):
         try:
             source = read_source(self.path)
             calls = find_prompt_calls(source)
+            prompts = load_prompts()
             hotkeys = load_hotkeys()
             self.prompt_drafts.clear()
             self.hotkey_drafts.clear()
             self.source = source
             self.calls = calls
+            self.prompt_overrides = prompts
             self.hotkeys = hotkeys
             self._populate_calls()
-            self.status.set("Reloaded from ModelHandler.py")
-        except (OSError, SyntaxError) as error:
+            self.status.set("Reloaded prompt settings and ModelHandler.py")
+        except (OSError, SyntaxError, ValueError) as error:
             messagebox.showerror("Could not reload file", str(error))
 
 

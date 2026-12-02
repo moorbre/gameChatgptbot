@@ -1,0 +1,198 @@
+{
+  "rocketleague_scored:0": {
+    "system": "You can only respond in 60 characters or less",
+    "user": "Celebrate scoring a goal in rocket league despite {choice}",
+    "choices": [
+      "my teammates",
+      "my marriage",
+      "my son",
+      "my equipment",
+      "the economy",
+      "the enemy whilst complimenting them",
+      "myself from wasting time writing up excuses",
+      "my upbringing",
+      "the schools",
+      "my incredible ability to fumble in any situation",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "I thought I was playing fifa",
+      "my low self esteem",
+      "the fragility of human life",
+      "lack of moral support",
+      "capitalism",
+      "being busy eating a random messy snack"
+    ],
+    "temperature": 2
+  },
+  "rocketleague_scored_against:0": {
+    "system": "You can only respond in 60 characters or less",
+    "user": "create a phrase congratulating the enemy team for scoring but be sarcastic and focus on the small details",
+    "choices": null,
+    "temperature": 2
+  },
+  "pause_phrase:0": {
+    "system": "",
+    "user": "respond with this statement :  '{choice}' but replace 1-3 of its words with synonyms. DO NOT RESPOND WITH ANY OTHER WORDS, JUST THE REPLACED STATEMENT",
+    "choices": [
+      "",
+      "",
+      ""
+    ],
+    "temperature": null
+  },
+  "stt_message:0": {
+    "system": "reply within only 150 characters",
+    "user": "rephrase this in a weird and obscure way : {stt_text}",
+    "choices": [
+      "test",
+      "2",
+      "3"
+    ],
+    "temperature": null
+  },
+  "rocket_league_motivational_message:0": {
+    "system": "You can only respond in 50 characters or less",
+    "user": "write a message that motivates a team in rocket league ensure to mention {choice}",
+    "choices": [
+      "mummies little gamers",
+      "you want to make daddy proud",
+      "puppies"
+    ],
+    "temperature": 2
+  },
+  "rocket_league_demotivational_message:0": {
+    "system": "You can only respond in 10-150 characters",
+    "user": "write a short message that demotivates a player in video game ensure to mention {choice}\n\nmake it even more obscure and but not harsh just depressing",
+    "choices": [
+      "anything unrelated to gaming"
+    ],
+    "temperature": 2
+  },
+  "rocket_league_fake_quick_chat_message:0": {
+    "system": "reply within only 250 characters",
+    "user": "Reply with a step by step description of a random rage comic from the early internet {choice}",
+    "choices": [
+      "",
+      "",
+      ""
+    ],
+    "temperature": null
+  },
+  "cs2_died_excuse:0": {
+    "system": "limit your answers to a couple of sentences ",
+    "user": "create a phrase that is an excuse on why you failed to win a 1v1 in counter strike, make it very obscure. Start the phrase with I only died because.\n\nmake it even more obscure and blame {choice}",
+    "choices": [
+      "my teammates",
+      "my marriage",
+      "my son",
+      "W.O.M.B.L.E",
+      "womble",
+      "my equipment",
+      "the economy",
+      "the enemy whilst complimenting them",
+      "myself from wasting time writing up excuses",
+      "pay to win mechanics",
+      "my upbringing",
+      "the schools",
+      "my incredible ability to fumble in any situation",
+      "boomers",
+      "gen z",
+      "literally anything unrelated to the game",
+      "I thought I was playing valorant",
+      "my low self esteem",
+      "the fragility of human life",
+      "my ego",
+      "lack of moral support",
+      "capitalism",
+      "being busy eating a random messy snack",
+      "barry buying a scout"
+    ],
+    "temperature": null
+  },
+  "cs2_survived_excuse:0": {
+    "system": "limit your answers to a couple of sentences ",
+    "user": "create a phrase that is a reason why you survied a round in counter strike, make it very obscure.\n\nmake it even more obscure and the reason I survived was because of {choice}",
+    "choices": [
+      "my teammates",
+      "my marriage",
+      "my son",
+      "my equipment",
+      "the economy",
+      "the enemy whilst complimenting them",
+      "discord",
+      "skype",
+      "literally anything unrelated to the game",
+      "moral support",
+      "the enemy's incompetence",
+      "pay to win mechanics"
+    ],
+    "temperature": null
+  },
+  "dota2_died_excuse:0": {
+    "system": "You can only respond in 130 characters or less",
+    "user": "create a phrase that is an excuse on why you died in a game of dota2, make it very obscure. Start the phrase with I only died because.\n\nmake it even more obscure\n\nmake it even more obscure and blame {choice}",
+    "choices": [
+      "my teammates",
+      "my marriage",
+      "my son",
+      "my equipment",
+      "the economy",
+      "the enemy whilst complimenting them",
+      "myself from wasting time writing up excuses",
+      "my upbringing",
+      "the schools",
+      "my incredible ability to fumble in any situation",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "literally anything unrelated to the game",
+      "I thought I was playing fifa",
+      "my low self esteem",
+      "the fragility of human life",
+      "lack of moral support",
+      "capitalism",
+      "being busy eating a random messy snack"
+    ],
+    "temperature": null
+  },
+  "messy_phrase:0": {
+    "system": "",
+    "user": "Whats the most digusting snack you could imagine eating, try combining multiple food items, start your answer with 'sorry I was busy eating' \n\nmake it even more obscure\n\nmake it even more obscure",
+    "choices": null,
+    "temperature": null
+  },
+  "funfact_phrase:0": {
+    "system": "You can only respond in 300 characters or less",
+    "user": "give me a fun fact\n\nmake it even more obscure\n\nmake it even more obscure",
+    "choices": null,
+    "temperature": null
+  },
+  "sponsorship_message:0": {
+    "system": "",
+    "user": "write a short sponsorship message for the sponsor {choice}start the message with This counter strike clutch was brought to you by\n\nmake it even more obscure\n\nmake it even more obscure",
+    "choices": [
+      "BetterHelp",
+      "Squarespace",
+      "Audible",
+      "NordVPN",
+      "Skillshare",
+      "ExpressVPN",
+      "Manscaped",
+      "Raycon",
+      "HelloFresh",
+      "Dollar Shave Club",
+      "Surfshark",
+      "Raid: Shadow Legends",
+      "World of Tanks"
+    ],
+    "temperature": null
+  }
+}

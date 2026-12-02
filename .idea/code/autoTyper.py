@@ -273,7 +273,12 @@ def handle_game_event(
     if generator_name is None:
         raise ValueError(f"Unsupported {profile.name} event: {event}")
 
-    message = getattr(model_handler, generator_name)()
+    previous_game = model_handler.current_game
+    model_handler.current_game = profile.name
+    try:
+        message = getattr(model_handler, generator_name)()
+    finally:
+        model_handler.current_game = previous_game
     if message:
         type_game_chat(profile, message, typing_active, debug_profile)
 

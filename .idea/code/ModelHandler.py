@@ -17,6 +17,7 @@ class ModelHandler:
         self.default_model = "llama3.2"
         self.default_temperature = 1.2 # default is 1, setting too high can take too long. Effectively changes the randomness
         self.prompt_overrides = load_prompts()
+        self.current_game = None
 
         # Initialize recognizer
         self.recognizer = sr.Recognizer()
@@ -28,9 +29,34 @@ class ModelHandler:
     def _chat(self, messages, choices=None, temperature=None):
         caller_frame = inspect.currentframe().f_back
         if caller_frame is not None:
-            prompt_key = f"{caller_frame.f_code.co_name}:0"
-            prompt = self.prompt_overrides.get(prompt_key)
-            if prompt is not None:
+            method = caller_frame.f_code.co_name
+            prefix = f"{method}:"
+            prompt_variants = [
+                (
+                    int(key[len(prefix) :]),
+                    prompt,
+                )
+                for key, prompt in self.prompt_overrides.items()
+                if key.startswith(prefix) and key[len(prefix) :].isdigit()
+            ]
+            prompt_variants.sort(key=lambda variant: variant[0])
+            current_game = getattr(self, "current_game", None)
+            if current_game is None:
+                default_prompt = self.prompt_overrides.get(f"{method}:0")
+                if default_prompt is not None:
+                    current_game = default_prompt["game"]
+            if current_game not in (None, "Any Game"):
+                prompt_variants = [
+                    variant
+                    for variant in prompt_variants
+                    if variant[1]["game"] in ("Any Game", current_game)
+                ]
+                if not prompt_variants:
+                    raise ValueError(
+                        f"No prompt for {method} applies to {current_game}."
+                    )
+            if prompt_variants:
+                _, prompt = random.choice(prompt_variants)
                 stt_text = caller_frame.f_locals.get("stt_text")
                 messages = []
                 for role, text in (

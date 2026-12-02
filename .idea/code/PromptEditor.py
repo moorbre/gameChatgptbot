@@ -14,7 +14,7 @@ from Hotkeys import (
     save_hotkeys,
     validate_hotkeys,
 )
-from PromptStorage import load_prompts, save_prompts
+from PromptStorage import PROMPT_GAMES, load_prompts, save_prompts
 
 
 MODEL_HANDLER_PATH = Path(__file__).with_name("ModelHandler.py")
@@ -31,9 +31,13 @@ class ChatCall:
     expression: str
     choices_expression: str
     temperature_expression: Optional[str]
+    is_variant: bool = False
+    display_name: Optional[str] = None
 
     @property
     def label(self):
+        if self.display_name is not None:
+            return self.display_name
         suffix = f" ({self.index + 1})" if self.index else ""
         return f"{self.method}{suffix}"
 
@@ -149,6 +153,36 @@ def find_prompt_calls(source):
     return sorted(visitor.calls, key=lambda call: call.start)
 
 
+def add_prompt_variants(calls, prompts):
+    known_calls = {(call.method, call.index) for call in calls}
+    known_methods = {call.method for call in calls}
+    for key in sorted(prompts):
+        method, separator, index = key.rpartition(":")
+        if (
+            not separator
+            or method not in known_methods
+            or not index.isdigit()
+        ):
+            continue
+        call_key = (method, int(index))
+        if call_key in known_calls:
+            continue
+        calls.append(
+            ChatCall(
+                method=method,
+                index=int(index),
+                start=0,
+                expression="[]",
+                choices_expression="None",
+                temperature_expression=None,
+                is_variant=True,
+                display_name=f"{method} ({prompts[key]['name']})",
+            )
+        )
+        known_calls.add(call_key)
+    return calls
+
+
 def messages_to_text(expression):
     message_list = ast.parse(expression, mode="eval").body
     if not isinstance(message_list, (ast.List, ast.Tuple)):
@@ -247,8 +281,10 @@ class PromptEditor(tk.Tk):
         self.saved_dark_theme = self.dark_theme.get()
 
         self.source = read_source(self.path)
-        self.calls = find_prompt_calls(self.source)
         self.prompt_overrides = load_prompts()
+        self.calls = add_prompt_variants(
+            find_prompt_calls(self.source), self.prompt_overrides
+        )
         self.hotkeys = load_hotkeys()
         self.prompt_drafts = {}
         self.hotkey_drafts = {}
@@ -264,7 +300,10 @@ class PromptEditor(tk.Tk):
         self.rowconfigure(1, weight=1)
         ttk.Label(
             self,
-            text="Select a prompt, edit its message and optional choices, then save.",
+            text=(
+                "Edit a prompt or add a variant; the bot randomly chooses among "
+                "a prompt's variants."
+            ),
             padding=(12, 10),
         ).grid(row=0, column=0, sticky="w")
 
@@ -280,6 +319,15 @@ class PromptEditor(tk.Tk):
         self.call_list = tk.Listbox(call_frame, exportselection=False)
         self.call_list.pack(fill="both", expand=True)
         self.call_list.bind("<<ListboxSelect>>", self._on_select)
+        prompt_buttons = ttk.Frame(call_frame)
+        prompt_buttons.pack(fill="x", pady=(8, 0))
+        ttk.Button(
+            prompt_buttons, text="Add variant", command=self._add_prompt
+        ).pack(side="left", fill="x", expand=True)
+        self.remove_prompt_button = ttk.Button(
+            prompt_buttons, text="Remove variant", command=self._remove_prompt
+        )
+        self.remove_prompt_button.pack(side="left", fill="x", expand=True, padx=(6, 0))
 
         hotkey_frame = ttk.Frame(editor_frame)
         hotkey_frame.pack(fill="x", pady=(0, 8))
@@ -301,6 +349,28 @@ class PromptEditor(tk.Tk):
             temperature_frame,
             text="Blank uses the model default (1.2).",
         ).pack(side="left", padx=(8, 0))
+
+        name_frame = ttk.Frame(editor_frame)
+        name_frame.pack(fill="x", pady=(0, 8))
+        ttk.Label(name_frame, text="Variant name").pack(side="left")
+        self.prompt_name = tk.StringVar()
+        self.prompt_name_entry = ttk.Entry(
+            name_frame, textvariable=self.prompt_name, width=32
+        )
+        self.prompt_name_entry.pack(side="left", padx=(8, 0))
+
+        game_frame = ttk.Frame(editor_frame)
+        game_frame.pack(fill="x", pady=(0, 8))
+        ttk.Label(game_frame, text="Applies to").pack(side="left")
+        self.game_var = tk.StringVar(value="Any Game")
+        self.game_selector = ttk.Combobox(
+            game_frame,
+            textvariable=self.game_var,
+            values=PROMPT_GAMES,
+            state="readonly",
+            width=24,
+        )
+        self.game_selector.pack(side="left", padx=(8, 0))
 
         ttk.Label(
             editor_frame,
@@ -536,20 +606,31 @@ class PromptEditor(tk.Tk):
         user_text = self._user_text()
         choices = self._choices_text()
         temperature = self.temperature_entry.get().strip()
-        original_system, original_user, original_choices, original_temperature = (
-            self._prompt_values(self.selected_call)
-        )
+        name = self.prompt_name.get().strip()
+        game = self.game_var.get()
+        (
+            original_system,
+            original_user,
+            original_choices,
+            original_temperature,
+            original_name,
+            original_game,
+        ) = self._prompt_values(self.selected_call)
         if (
             system_text != original_system
             or user_text != original_user
             or choices != original_choices
             or temperature != original_temperature
+            or name != original_name
+            or game != original_game
         ):
             self.prompt_drafts[key] = (
                 system_text,
                 user_text,
                 choices,
                 temperature,
+                name,
+                game,
             )
         else:
             self.prompt_drafts.pop(key, None)
@@ -572,6 +653,8 @@ class PromptEditor(tk.Tk):
                 prompt["user"],
                 repr(prompt["choices"]),
                 "" if prompt["temperature"] is None else str(prompt["temperature"]),
+                prompt["name"],
+                prompt["game"],
             )
         system_text, user_text = messages_to_text(call.expression)
         temperature = call.temperature_expression
@@ -582,6 +665,8 @@ class PromptEditor(tk.Tk):
             user_text,
             call.choices_expression.replace("\r\n", "\n"),
             temperature,
+            "Default",
+            "Any Game",
         )
 
     def _is_dirty(self):
@@ -599,9 +684,8 @@ class PromptEditor(tk.Tk):
         self.selected_call = self.calls[index]
         call_key = (self.selected_call.method, self.selected_call.index)
         values = self._prompt_values(self.selected_call)
-        system_text, user_text, choices, temperature = self.prompt_drafts.get(
-            call_key,
-            values,
+        system_text, user_text, choices, temperature, name, game = (
+            self.prompt_drafts.get(call_key, values)
         )
         self.system_editor.delete("1.0", tk.END)
         self.system_editor.insert("1.0", system_text)
@@ -611,6 +695,11 @@ class PromptEditor(tk.Tk):
         self.choices_editor.insert("1.0", choices)
         self.temperature_entry.delete(0, tk.END)
         self.temperature_entry.insert(0, temperature)
+        self.prompt_name.set(name)
+        self.prompt_name_entry.configure(
+            state="normal" if self.selected_call.is_variant else "readonly"
+        )
+        self.game_var.set(game)
         self.selected_event = HOTKEY_EVENTS_BY_METHOD.get(self.selected_call.method)
         self.hotkey_entry.configure(state="normal")
         self.hotkey_entry.delete(0, tk.END)
@@ -637,6 +726,84 @@ class PromptEditor(tk.Tk):
             else ""
         )
         self.status.set(f"Editing {self.selected_call.label}{suffix}")
+        self.remove_prompt_button.configure(
+            state="normal" if self.selected_call.is_variant else "disabled"
+        )
+
+    def _add_prompt(self):
+        if self.selected_call is None:
+            return
+        self._capture_current_draft()
+        if not self._save():
+            return
+        try:
+            if load_prompts() != self.prompt_overrides:
+                raise RuntimeError(
+                    "Prompt settings changed outside this editor. Reload before "
+                    "adding a prompt."
+                )
+            method = self.selected_call.method
+            prompt_index = max(
+                call.index for call in self.calls if call.method == method
+            ) + 1
+            source_prompt = self.prompt_overrides.get(
+                f"{method}:{self.selected_call.index}"
+            )
+            if source_prompt is None:
+                raise ValueError(f"No saved prompt exists for {method}.")
+            updated_prompts = dict(self.prompt_overrides)
+            prompt_name = f"Variant {prompt_index + 1}"
+            variant_prompt = dict(source_prompt)
+            variant_prompt["name"] = prompt_name
+            updated_prompts[f"{method}:{prompt_index}"] = variant_prompt
+            self.prompt_overrides = save_prompts(updated_prompts)
+            self.calls.append(
+                ChatCall(
+                    method=method,
+                    index=prompt_index,
+                    start=0,
+                    expression="[]",
+                    choices_expression="None",
+                    temperature_expression=None,
+                    is_variant=True,
+                    display_name=f"{method} ({prompt_name})",
+                )
+            )
+            self._populate_calls(len(self.calls) - 1)
+            self.status.set("Added variant. Edit it, then save to apply.")
+        except (OSError, RuntimeError, ValueError) as error:
+            messagebox.showerror("Could not add prompt", str(error), parent=self)
+
+    def _remove_prompt(self):
+        if self.selected_call is None or not self.selected_call.is_variant:
+            return
+        self._capture_current_draft()
+        call_key = (self.selected_call.method, self.selected_call.index)
+        if not messagebox.askyesno(
+            "Remove prompt",
+            f"Remove {self.selected_call.label} and discard its unsaved edits?",
+            parent=self,
+        ):
+            return
+        try:
+            if load_prompts() != self.prompt_overrides:
+                raise RuntimeError(
+                    "Prompt settings changed outside this editor. Reload before "
+                    "removing a prompt."
+                )
+            updated_prompts = dict(self.prompt_overrides)
+            updated_prompts.pop(f"{call_key[0]}:{call_key[1]}")
+            self.prompt_overrides = save_prompts(updated_prompts)
+            selected_index = self.calls.index(self.selected_call)
+            self.calls.remove(self.selected_call)
+            self.prompt_drafts.pop(call_key, None)
+            if self.calls:
+                self._populate_calls(min(selected_index, len(self.calls) - 1))
+            else:
+                self.selected_call = None
+            self.status.set("Removed variant. Restart the bot to apply.")
+        except (OSError, RuntimeError, ValueError) as error:
+            messagebox.showerror("Could not remove prompt", str(error), parent=self)
 
     def _save(self):
         self._capture_current_draft()
@@ -649,11 +816,14 @@ class PromptEditor(tk.Tk):
                     "saving to avoid overwriting those changes."
                 )
             updated_prompts = dict(self.prompt_overrides)
+            variant_name_updates = []
             for call_key, (
                 system_text,
                 user_text,
                 choices_expression,
                 temperature_text,
+                name,
+                game,
             ) in self.prompt_drafts.items():
                 call = next(
                     call
@@ -720,6 +890,11 @@ class PromptEditor(tk.Tk):
                         )
                 else:
                     temperature = None
+                name = name.strip()
+                if not name:
+                    raise ValueError(f"{call.method}: enter a variant name.")
+                if game not in PROMPT_GAMES:
+                    raise ValueError(f"{call.method}: select a valid game.")
 
                 updated_prompts[f"{call.method}:{call.index}"] = {
                     "system": system_text,
@@ -730,7 +905,11 @@ class PromptEditor(tk.Tk):
                         else parsed_choices
                     ),
                     "temperature": temperature,
+                    "game": game,
+                    "name": name,
                 }
+                if call.is_variant:
+                    variant_name_updates.append((call, name))
 
             selected_key = (
                 (self.selected_call.method, self.selected_call.index)
@@ -742,10 +921,12 @@ class PromptEditor(tk.Tk):
                 if selected_key == (call.method, call.index)
             )
             self.prompt_overrides = save_prompts(updated_prompts)
+            for call, name in variant_name_updates:
+                call.display_name = f"{call.method} ({name})"
             self.prompt_drafts.clear()
             self._populate_calls(new_index)
             self.status.set(
-                "Saved to your user prompt settings. Restart the bot to apply."
+                "Saved to project prompt settings. Restart the bot to apply."
             )
             return True
         except (
@@ -817,8 +998,8 @@ class PromptEditor(tk.Tk):
             return
         try:
             source = read_source(self.path)
-            calls = find_prompt_calls(source)
             prompts = load_prompts()
+            calls = add_prompt_variants(find_prompt_calls(source), prompts)
             hotkeys = load_hotkeys()
             self.prompt_drafts.clear()
             self.hotkey_drafts.clear()

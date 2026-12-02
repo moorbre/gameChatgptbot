@@ -3,6 +3,12 @@ from pathlib import Path
 
 
 PROMPTS_PATH = Path(__file__).with_name("prompts.json")
+PROMPT_GAMES = (
+    "Any Game",
+    "Rocket League",
+    "Counter-Strike 2",
+    "Dota 2",
+)
 
 
 def validate_prompts(prompts):
@@ -10,11 +16,22 @@ def validate_prompts(prompts):
         raise ValueError("Prompt configuration must be a JSON object.")
 
     validated = {}
+    variant_names = {}
     for key, prompt in prompts.items():
         if not isinstance(key, str) or not isinstance(prompt, dict):
             raise ValueError("Each prompt configuration must be a JSON object.")
-        if set(prompt) != {"system", "user", "choices", "temperature"}:
+        if set(prompt) != {
+            "system",
+            "user",
+            "choices",
+            "temperature",
+            "game",
+            "name",
+        }:
             raise ValueError(f"Invalid prompt configuration for {key}.")
+        name = prompt["name"]
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"Prompt name for {key} must be a non-empty string.")
         if not isinstance(prompt["system"], str) or not isinstance(
             prompt["user"], str
         ):
@@ -35,6 +52,17 @@ def validate_prompts(prompts):
             or not 0 <= temperature <= 2
         ):
             raise ValueError(f"Prompt temperature for {key} must be from 0 to 2.")
+        if prompt["game"] not in PROMPT_GAMES:
+            raise ValueError(f"Prompt game for {key} must be one of {PROMPT_GAMES}.")
+        method, separator, index = key.rpartition(":")
+        if separator and index.isdigit() and int(index) > 0:
+            names = variant_names.setdefault(method, set())
+            normalized_name = name.strip().casefold()
+            if normalized_name in names:
+                raise ValueError(
+                    f"Variant names for {method} must be unique."
+                )
+            names.add(normalized_name)
         validated[key] = dict(prompt)
     return validated
 

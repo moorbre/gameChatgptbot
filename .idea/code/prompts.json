@@ -27,13 +27,17 @@
       "capitalism",
       "being busy eating a random messy snack"
     ],
-    "temperature": 2
+    "temperature": 2,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "rocketleague_scored_against:0": {
     "system": "You can only respond in 60 characters or less",
     "user": "create a phrase congratulating the enemy team for scoring but be sarcastic and focus on the small details",
     "choices": null,
-    "temperature": 2
+    "temperature": 2,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "pause_phrase:0": {
     "system": "",
@@ -43,7 +47,9 @@
       "",
       ""
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Counter-Strike 2",
+    "name": "Default"
   },
   "stt_message:0": {
     "system": "reply within only 150 characters",
@@ -53,7 +59,9 @@
       "2",
       "3"
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Any Game",
+    "name": "Default"
   },
   "rocket_league_motivational_message:0": {
     "system": "You can only respond in 50 characters or less",
@@ -63,7 +71,9 @@
       "you want to make daddy proud",
       "puppies"
     ],
-    "temperature": 2
+    "temperature": 2,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "rocket_league_demotivational_message:0": {
     "system": "You can only respond in 10-150 characters",
@@ -71,7 +81,9 @@
     "choices": [
       "anything unrelated to gaming"
     ],
-    "temperature": 2
+    "temperature": 2,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "rocket_league_fake_quick_chat_message:0": {
     "system": "reply within only 250 characters",
@@ -81,7 +93,9 @@
       "",
       ""
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "cs2_died_excuse:0": {
     "system": "limit your answers to a couple of sentences ",
@@ -112,7 +126,9 @@
       "being busy eating a random messy snack",
       "barry buying a scout"
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Counter-Strike 2",
+    "name": "Default"
   },
   "cs2_survived_excuse:0": {
     "system": "limit your answers to a couple of sentences ",
@@ -131,7 +147,9 @@
       "the enemy's incompetence",
       "pay to win mechanics"
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Counter-Strike 2",
+    "name": "Default"
   },
   "dota2_died_excuse:0": {
     "system": "You can only respond in 130 characters or less",
@@ -161,19 +179,25 @@
       "capitalism",
       "being busy eating a random messy snack"
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Dota 2",
+    "name": "Default"
   },
   "messy_phrase:0": {
     "system": "",
     "user": "Whats the most digusting snack you could imagine eating, try combining multiple food items, start your answer with 'sorry I was busy eating' \n\nmake it even more obscure\n\nmake it even more obscure",
     "choices": null,
-    "temperature": null
+    "temperature": null,
+    "game": "Rocket League",
+    "name": "Default"
   },
   "funfact_phrase:0": {
     "system": "You can only respond in 300 characters or less",
     "user": "give me a fun fact\n\nmake it even more obscure\n\nmake it even more obscure",
     "choices": null,
-    "temperature": null
+    "temperature": null,
+    "game": "Any Game",
+    "name": "Default"
   },
   "sponsorship_message:0": {
     "system": "",
@@ -193,6 +217,20 @@
       "Raid: Shadow Legends",
       "World of Tanks"
     ],
-    "temperature": null
+    "temperature": null,
+    "game": "Counter-Strike 2",
+    "name": "Default"
+  },
+  "rocket_league_fake_quick_chat_message:1": {
+    "system": "reply within only 250 characters",
+    "user": "count to 3",
+    "choices": [
+      "",
+      "",
+      ""
+    ],
+    "temperature": 2,
+    "game": "Rocket League",
+    "name": "test"
   }
 }

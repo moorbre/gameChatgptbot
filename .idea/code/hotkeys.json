@@ -1,10 +1,10 @@
 {
   "Rocket League": {
-    "goal": "shift+equal",
-    "goal_against": "minus",
-    "motivational": "9",
-    "demotivational": "slash",
-    "fake_quick_chat": "period"
+    "goal": "ctrl+f1",
+    "goal_against": "ctrl+f2",
+    "motivational": "ctrl+f3",
+    "demotivational": "ctrl+f4",
+    "fake_quick_chat": "ctrl+f5"
   },
   "Counter-Strike 2": {
     "death": "minus",

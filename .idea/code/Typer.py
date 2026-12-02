@@ -59,48 +59,41 @@ def on_key_event(e):
     if e.event_type == keyboard.KEY_DOWN:
         #print(e.name)
 
-        if e.name == 'f1' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.kasad_message()
-            rocketleague_type_text(text_to_type, open_chat_key='y', input_limit=120, chat_closes_on_send=False)
-        if e.name == 'f2' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.messy_phrase()
-            rocketleague_type_text(text_to_type, open_chat_key='t', input_limit=120, chat_closes_on_send=False)
-
         if e.name == 'f3' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.rocketleague_scored_against()
+            text_to_type = modelHandler.generate_prompt(
+                "rocketleague_scored_against", "Rocket League"
+            )
             rocketleague_type_text(text_to_type, open_chat_key='t', input_limit=120, chat_closes_on_send=False)
 
         if e.name == 'f4' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.rocketleague_scored()
+            text_to_type = modelHandler.generate_prompt(
+                "rocketleague_scored", "Rocket League"
+            )
             rocketleague_type_text(text_to_type, open_chat_key='t', input_limit=120, chat_closes_on_send=False)
 
-        if e.name == 'f5' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.sponsorship_message()
-            cs_type_text(text_to_type, open_chat_key='enter', chat_closes_on_send=True)
-
         if e.name == 'f6' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.dota2_died_excuse()
+            text_to_type = modelHandler.generate_prompt(
+                "dota2_died_excuse", "Dota 2"
+            )
             rocketleague_type_text(text_to_type, open_chat_key='y', input_limit=110, chat_closes_on_send=False)
 
         if e.name == 'f7' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.cs2_survived_excuse()
+            text_to_type = modelHandler.generate_prompt(
+                "cs2_survived_excuse", "Counter-Strike 2"
+            )
             cs_type_text(text_to_type, open_chat_key='y', input_limit=110, chat_closes_on_send=False)
 
         if e.name == 'f8' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.cs2_died_excuse()
+            text_to_type = modelHandler.generate_prompt(
+                "cs2_died_excuse", "Counter-Strike 2"
+            )
             cs_type_text(text_to_type, open_chat_key='y', input_limit=110, chat_closes_on_send=False)
 
 
-        if e.name == 'f9' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.pause_phrase()
-            cs_type_text(text_to_type, open_chat_key='y', input_limit=110, chat_closes_on_send=True)
-
-        if e.name == 'f10' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.kachow_message()
-            rocketleague_type_text(text_to_type, open_chat_key='y', input_limit=110, chat_closes_on_send=False)
-
         if e.name == 'f11' and keyboard.is_pressed('ctrl'):
-            text_to_type = modelHandler.motivational_message()
+            text_to_type = modelHandler.generate_prompt(
+                "rocket_league_motivational_message", "Rocket League"
+            )
             rocketleague_type_text(text_to_type, open_chat_key='t', input_limit=120, chat_closes_on_send=False)
 
         if e.name == 'f12' and keyboard.is_pressed('ctrl'):

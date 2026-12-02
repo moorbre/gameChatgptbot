@@ -1,4 +1,3 @@
-import ast
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -6,15 +5,10 @@ import subprocess
 import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
-from uuid import uuid4
 
-from Hotkeys import (
-    HOTKEY_EVENTS_BY_METHOD,
-    load_hotkeys,
-    save_hotkeys,
-    validate_hotkeys,
-)
-from PromptStorage import PROMPT_GAMES, load_prompts, save_prompts
+from Hotkeys import HOTKEY_EVENTS_BY_METHOD
+from PromptService import PromptService
+from PromptStorage import PROMPT_GAMES
 
 
 EDITOR_SETTINGS_PATH = Path.home() / ".gamechatbot_prompt_editor.json"
@@ -59,9 +53,10 @@ class PromptEditor(tk.Tk):
         self.dark_theme = tk.BooleanVar(value=self._load_dark_theme())
         self.saved_dark_theme = self.dark_theme.get()
 
-        self.prompt_overrides = load_prompts()
+        self.prompt_service = PromptService()
+        self.prompt_overrides = self.prompt_service.load_prompts()
         self.calls = prompt_entries(self.prompt_overrides)
-        self.hotkeys = load_hotkeys()
+        self.hotkeys = self.prompt_service.load_hotkeys()
         self.prompt_drafts = {}
         self.hotkey_drafts = {}
         self.selected_call = None
@@ -487,8 +482,10 @@ class PromptEditor(tk.Tk):
         if mapped_event is None:
             self.selected_event = ("Custom Prompts", self.selected_call.prompt_id)
             self.hotkey_label.set("Prompt hotkey")
-            hotkey = self.hotkeys["Custom Prompts"].get(
-                self.selected_call.prompt_id, ""
+            hotkey = self.prompt_service.hotkey_for_prompt(
+                self.hotkeys,
+                self.selected_call.action,
+                self.selected_call.prompt_id,
             )
             self.hotkey_entry.insert(
                 0, self.hotkey_drafts.get(self.selected_event, hotkey)
@@ -500,7 +497,12 @@ class PromptEditor(tk.Tk):
             self.hotkey_entry.insert(
                 0,
                 self.hotkey_drafts.get(
-                    self.selected_event, self.hotkeys[game][event]
+                    self.selected_event,
+                    self.prompt_service.hotkey_for_prompt(
+                        self.hotkeys,
+                        self.selected_call.action,
+                        self.selected_call.prompt_id,
+                    ),
                 ),
             )
         has_hotkey_draft = (
@@ -531,37 +533,14 @@ class PromptEditor(tk.Tk):
         if not self._save():
             return
         try:
-            if load_prompts() != self.prompt_overrides:
-                raise RuntimeError(
-                    "Prompt settings changed outside this editor. Reload before "
-                    "adding a prompt."
-                )
-            source_prompt = self.prompt_overrides[self.selected_call.prompt_id]
-            prompt_id = f"custom-{uuid4().hex}"
-            existing_names = {
-                prompt["name"].strip().casefold()
-                for prompt in self.prompt_overrides.values()
-            }
-            prompt_name = "New Prompt"
-            suffix = 2
-            while prompt_name.casefold() in existing_names:
-                prompt_name = f"New Prompt {suffix}"
-                suffix += 1
-            updated_prompts = dict(self.prompt_overrides)
-            updated_prompts[prompt_id] = {
-                "action": prompt_id,
-                "system": "",
-                "user": "",
-                "choices": None,
-                "temperature": None,
-                "game": source_prompt["game"],
-                "name": prompt_name,
-            }
-            self.prompt_overrides = save_prompts(updated_prompts)
+            self.prompt_overrides, prompt_id = self.prompt_service.add_prompt(
+                self.prompt_overrides, self.selected_call.prompt_id
+            )
+            prompt = self.prompt_overrides[prompt_id]
             entry = PromptEntry(
                 prompt_id=prompt_id,
-                action=prompt_id,
-                name=prompt_name,
+                action=prompt["action"],
+                name=prompt["name"],
             )
             self.calls.append(entry)
             self._populate_calls(self.calls.index(entry))
@@ -593,25 +572,9 @@ class PromptEditor(tk.Tk):
         ):
             return
         try:
-            if load_prompts() != self.prompt_overrides:
-                raise RuntimeError(
-                    "Prompt settings changed outside this editor. Reload before "
-                    "removing a prompt."
-                )
-            updated_prompts = dict(self.prompt_overrides)
-            updated_prompts.pop(call_key)
-            if load_hotkeys() != self.hotkeys:
-                raise RuntimeError(
-                    "Hotkey settings changed outside this editor. Reload before "
-                    "removing a prompt."
-                )
-            updated_hotkeys = {
-                game: dict(game_hotkeys)
-                for game, game_hotkeys in self.hotkeys.items()
-            }
-            updated_hotkeys["Custom Prompts"].pop(call_key, None)
-            self.hotkeys = save_hotkeys(updated_hotkeys)
-            self.prompt_overrides = save_prompts(updated_prompts)
+            self.prompt_overrides, self.hotkeys = self.prompt_service.remove_prompt(
+                self.prompt_overrides, self.hotkeys, call_key
+            )
             selected_index = self.calls.index(self.selected_call)
             self.calls.remove(self.selected_call)
             self.prompt_drafts.pop(call_key, None)
@@ -629,98 +592,6 @@ class PromptEditor(tk.Tk):
         if not self.prompt_drafts:
             return True
         try:
-            if load_prompts() != self.prompt_overrides:
-                raise RuntimeError(
-                    "Prompt settings changed outside this editor. Reload before "
-                    "saving to avoid overwriting those changes."
-                )
-            updated_prompts = dict(self.prompt_overrides)
-            name_updates = []
-            for call_key, (
-                system_text,
-                user_text,
-                choices_expression,
-                temperature_text,
-                name,
-                game,
-            ) in self.prompt_drafts.items():
-                call = next(
-                    call
-                    for call in self.calls
-                    if call.prompt_id == call_key
-                )
-                choices_expression = choices_expression.strip()
-                if not choices_expression:
-                    raise ValueError(
-                        f"{call.name}: enter a choices list/tuple or None."
-                    )
-                if not system_text.strip() and not user_text.strip():
-                    raise ValueError(
-                        f"{call.name}: enter at least one system or user message."
-                    )
-                try:
-                    parsed_choices = ast.literal_eval(choices_expression)
-                except (SyntaxError, ValueError) as error:
-                    raise ValueError(
-                        f"{call.name}: choices must be a literal list, tuple, or None."
-                    ) from error
-                if parsed_choices is not None and not isinstance(
-                    parsed_choices, (list, tuple)
-                ):
-                    raise ValueError(
-                        f"{call.name}: choices must be a literal list, tuple, or None."
-                    )
-                choices_are_none = parsed_choices is None
-                has_choice_placeholder = (
-                    "{choice}" in system_text or "{choice}" in user_text
-                )
-                if has_choice_placeholder and (
-                    choices_are_none or not parsed_choices
-                ):
-                    raise ValueError(
-                        f"{call.name}: this prompt uses {{choice}}; add at least "
-                        "one choice value."
-                    )
-
-                temperature_text = temperature_text.strip()
-                if temperature_text:
-                    try:
-                        temperature = ast.literal_eval(temperature_text)
-                    except (SyntaxError, ValueError) as error:
-                        raise ValueError(
-                            f"{call.name}: temperature must be a number from 0 to 2."
-                        ) from error
-                    if (
-                        isinstance(temperature, bool)
-                        or not isinstance(temperature, (int, float))
-                        or not 0 <= temperature <= 2
-                    ):
-                        raise ValueError(
-                            f"{call.name}: temperature must be a number from 0 to 2."
-                        )
-                else:
-                    temperature = None
-                name = name.strip()
-                if not name:
-                    raise ValueError("Enter a prompt name.")
-                if game not in PROMPT_GAMES:
-                    raise ValueError(f"{name}: select a valid game.")
-
-                updated_prompts[call.prompt_id] = {
-                    "action": call.action,
-                    "system": system_text,
-                    "user": user_text,
-                    "choices": (
-                        list(parsed_choices)
-                        if isinstance(parsed_choices, tuple)
-                        else parsed_choices
-                    ),
-                    "temperature": temperature,
-                    "game": game,
-                    "name": name,
-                }
-                name_updates.append((call, name))
-
             selected_key = (
                 self.selected_call.prompt_id
                 if self.selected_call is not None
@@ -730,9 +601,14 @@ class PromptEditor(tk.Tk):
                 index for index, call in enumerate(self.calls)
                 if selected_key == call.prompt_id
             )
-            self.prompt_overrides = save_prompts(updated_prompts)
-            for call, name in name_updates:
-                call.name = name
+            prompt_actions = {
+                call.prompt_id: (call.action, call.name) for call in self.calls
+            }
+            self.prompt_overrides = self.prompt_service.save_prompt_edits(
+                self.prompt_overrides, prompt_actions, self.prompt_drafts
+            )
+            for call in self.calls:
+                call.name = self.prompt_overrides[call.prompt_id]["name"]
             self.prompt_drafts.clear()
             self._populate_calls(new_index)
             self.status.set(
@@ -751,29 +627,18 @@ class PromptEditor(tk.Tk):
 
     def _save_and_restart_bot(self):
         self._capture_current_draft()
-        updated_hotkeys = {
-            game: dict(game_hotkeys)
-            for game, game_hotkeys in self.hotkeys.items()
-        }
         try:
-            for (game, event), hotkey in self.hotkey_drafts.items():
-                if game == "Custom Prompts" and not hotkey.strip():
-                    updated_hotkeys[game].pop(event, None)
-                else:
-                    updated_hotkeys[game][event] = hotkey
-            updated_hotkeys = validate_hotkeys(updated_hotkeys)
-            if load_hotkeys() != self.hotkeys:
-                raise RuntimeError(
-                    "Hotkey settings changed outside this editor. Reload the "
-                    "file before saving."
-                )
+            updated_hotkeys = self.prompt_service.validate_hotkey_drafts(
+                self.hotkeys, self.hotkey_drafts
+            )
+            self.prompt_service.assert_hotkeys_current(self.hotkeys)
         except (OSError, ValueError, RuntimeError) as error:
             messagebox.showerror("Invalid hotkey", str(error))
             return False
         if not self._save():
             return False
         try:
-            self.hotkeys = save_hotkeys(updated_hotkeys)
+            self.hotkeys = self.prompt_service.save_hotkeys(updated_hotkeys)
         except (OSError, ValueError) as error:
             messagebox.showerror("Could not save hotkey", str(error))
             return False
@@ -810,9 +675,9 @@ class PromptEditor(tk.Tk):
         ):
             return
         try:
-            prompts = load_prompts()
+            prompts = self.prompt_service.load_prompts()
             calls = prompt_entries(prompts)
-            hotkeys = load_hotkeys()
+            hotkeys = self.prompt_service.load_hotkeys()
             self.prompt_drafts.clear()
             self.hotkey_drafts.clear()
             self.calls = calls

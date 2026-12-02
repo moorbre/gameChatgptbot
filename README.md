@@ -37,14 +37,14 @@ This project uses Ollama to run Llama 3.2 locally. `ModelHandler` sends chat req
 
    Type `/bye` to exit the interactive model prompt. Ollama must be running in the background while you use the project.
 
-4. Run the project from its code directory using the Python environment with the project's dependencies installed:
+4. Run the bot from its code directory using the Python environment with the project's dependencies installed:
 
    ```powershell
    cd .idea\code
-   python Typer.py
+   python autoTyper.py
    ```
 
-   Press `Ctrl+F1` through `Ctrl+F12` to trigger the configured chat messages; press `End` to exit.
+   The bot opens the prompt editor and detects supported games. Press `Ctrl+C` to stop it.
 
 ## Edit chat prompts
 
@@ -61,14 +61,14 @@ along with its optional random-choice list. Separate multiple messages within
 each role with a blank line. Switch between prompts without saving, then click
 **Save & Restart Bot** when ready. Put `{choice}` in a message to insert the
 selected value there; if no placeholder is present, the selected value is added
-as a separate user message. The editor validates the updated Python before
-saving, then restarts the bot and reloads the updated prompts.
-For prompts invoked by `autoTyper.py`, edit the game-scoped **Hotkey** field as
-well (for example, `shift+equal` or `ctrl+f1`); changes are saved in
-`hotkeys.json`. The same key may be assigned to prompts in different games.
-`stt_message` has a Global hotkey (`ctrl+f10` by default) and sends to whichever
-supported game is focused. Prompts without an `autoTyper.py` trigger are marked
-as unbound. Closing the prompt editor also stops `autoTyper.py`.
+as a separate user message. Prompt text and settings are saved in
+`.idea/code/prompts.json`; hotkeys are stored in `.idea/code/hotkeys.json`.
+Built-in event hotkeys (for example, Rocket League goal) use the configured
+game hotkey. Each custom prompt has its own **Prompt hotkey**, so changing it
+does not change another prompt's binding. Custom prompt hotkeys must be unique
+and cannot overlap built-in hotkeys. `stt_message` retains its Global hotkey
+(`ctrl+f10` by default) and sends to whichever supported game is focused.
+Closing the prompt editor also stops `autoTyper.py`.
 
 ## Automatic game detection
 
@@ -93,7 +93,7 @@ If Ollama is listening on a different address, set `OLLAMA_HOST` to that base UR
 ```powershell
 $env:OLLAMA_HOST = "http://your-ollama-host:11434"
 cd .idea\code
-python Typer.py
+python autoTyper.py
 ```
 
 The configured model name is `llama3.2`. If you change it in `ModelHandler.py`, pull that model with `ollama pull <model-name>` first.

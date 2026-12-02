@@ -228,5 +228,14 @@
     "temperature": 2,
     "game": "Rocket League",
     "name": "New Prompt"
+  },
+  "custom-60ca71b22d144e72a0dd455c1b809a9e": {
+    "action": "custom-60ca71b22d144e72a0dd455c1b809a9e",
+    "system": "",
+    "user": "testt testst ",
+    "choices": null,
+    "temperature": null,
+    "game": "Rocket League",
+    "name": "New Prompt 2"
   }
 }

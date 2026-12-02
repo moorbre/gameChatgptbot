@@ -5,6 +5,7 @@ from urllib.request import Request, urlopen
 
 import speech_recognition as sr
 
+from PromptService import PromptService
 from PromptStorage import load_prompts
 
 
@@ -25,21 +26,13 @@ class ModelHandler:
         print("Ollama endpoint refreshed")
 
     def generate_prompt(self, action, game=None):
-        prompts = [
-            prompt
-            for prompt in self.prompt_overrides.values()
-            if prompt["action"] == action
-        ]
+        prompts = PromptService.filter_prompts(self.prompt_overrides, action=action)
         if game is None:
             default_prompt = next(iter(prompts), None)
             if default_prompt is not None:
                 game = default_prompt["game"]
         if game not in (None, "Any Game"):
-            prompts = [
-                prompt
-                for prompt in prompts
-                if prompt["game"] in ("Any Game", game)
-            ]
+            prompts = PromptService.filter_prompts(prompts, game=game)
         if not prompts:
             raise ValueError(f"No prompt configured for {action} in {game or 'Any Game'}.")
 

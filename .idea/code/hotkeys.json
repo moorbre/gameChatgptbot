@@ -17,6 +17,7 @@
     "stt_message": "ctrl+f10"
   },
   "Custom Prompts": {
-    "custom-e7dd7e9b89a24c5681fec0db1e59d6c6": "ctrl+f6"
+    "custom-e7dd7e9b89a24c5681fec0db1e59d6c6": "ctrl+f6",
+    "custom-60ca71b22d144e72a0dd455c1b809a9e": "ctrl+f9"
   }
 }
